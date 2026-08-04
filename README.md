@@ -1,0 +1,96 @@
+# FM Scan Monitor
+
+**FM Scan Monitor by Aurel** is a standalone desktop and mobile FM band scanner, reception logger and reporting plugin for [FM-DX Webserver](https://github.com/NoobishSVK/fm-dx-webserver).
+
+[![Version](https://img.shields.io/badge/version-0.9.8-2ea44f)](https://github.com/DABodr/FMScanMonitor/releases)
+[![Tests](https://github.com/DABodr/FMScanMonitor/actions/workflows/test.yml/badge.svg)](https://github.com/DABodr/FMScanMonitor/actions/workflows/test.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+It runs beside the Webserver's existing features and uses its public plugin interfaces. It does **not** modify the FM-DX Webserver core and does not require the Highpoint2000 Scanner plugin at runtime.
+
+## Highlights
+
+- Single-pass or continuous 0.1 MHz scanning using the tuner range already configured in FM-DX Webserver.
+- Server-side scan state that survives browser refreshes, administrator login/logout and disconnected displays.
+- Responsive `Frequency scan list` for desktop, Android, iPhone and iPad.
+- RDS confirmation and adjacent-frequency spillover suppression designed to reduce malformed PS names and false `No PS` entries around strong stations.
+- Frequency, PI, PS, signal, reception time, transmitter city/country, distance, ERP, polarization and azimuth data when supplied by the Webserver.
+- Configurable `LOC`, `DIST` and `DX` distance classes, plus filters and sorting by frequency, distance, signal or reception time.
+- Expandable station details, direct Tune and administrator-only Hide actions.
+- CSV export and a complete PDF report with summary, signal bars, transmitter table and topographic map.
+- Password-free public tuner handover: a visitor can pause a continuous scan, use the tuner for a limited time, then release it. Disconnect and timeout recovery resume the scan automatically.
+- Windows, Linux and Raspberry Pi OS support.
+
+Current release: **0.9.8**. See the [changelog](FMScanMonitor/CHANGELOG.md) for the complete history.
+
+## Install
+
+The release consists of two items that must stay together:
+
+```text
+plugins/
+|-- FMScanMonitorPlugin.js
+`-- FMScanMonitor/
+    |-- fm-scan-monitor.js
+    |-- fm-scan-monitor_server.js
+    |-- fm-scan-monitor-engine.js
+    |-- fm-scan-monitor.css
+    `-- ...
+```
+
+1. Download the latest release, or clone this repository.
+2. Copy `FMScanMonitorPlugin.js` and the complete `FMScanMonitor` directory into the FM-DX Webserver `plugins` directory.
+3. Restart FM-DX Webserver.
+4. Sign in as administrator and open **Administration > Plugins**.
+5. Enable **FM Scan Monitor by Aurel [v0.9.8]**, save, and restart the Webserver once more.
+6. Reload the receiver page. Use a hard refresh if an older version was previously installed.
+
+For Updater installation, upgrades, platform notes and exact paths, read the [installation guide](INSTALLATION.md).
+
+## First use
+
+1. Sign in as administrator and open the **Scan** panel below the receiver controls.
+2. Open settings and choose the signal threshold, station stop time in seconds, default results view, `LOC`/`DX` boundaries and public tuner time limit.
+3. Start a single or continuous scan.
+4. Expand **Frequency scan list** to filter, sort, inspect, tune, hide or export received stations.
+
+The frequency range and 0.1 MHz step are intentionally inherited from the tuner/Webserver. They are not duplicated in the plugin settings.
+
+Public visitors can view the live list without administrator access. While a continuous scan is running, the visitor must first use **Pause scan / Take control** in the list. The normal frequency and preset controls then unlock, station cards gain a **Tune** action and the red countdown shows the remaining control time. **Release tuner**, closing the last controlling tab or reaching the timeout resumes the scan. A red **Scan paused** label is only a status when an administrator has already stopped the scanner; it is not a button.
+
+The [user guide](USER_GUIDE.md) explains every control and the Android/iOS workflow.
+
+## Compatibility
+
+- Developed against FM-DX Webserver 1.4.0b public plugin interfaces.
+- Windows, Linux and Raspberry Pi OS.
+- Node.js 20 or newer, as required by current FM-DX Webserver releases.
+- Modern Chromium, Firefox and Safari browsers.
+
+The plugin uses only Node.js and browser APIs. On Linux-style installations it publishes its browser assets into the Webserver's public plugin directory at startup; on Windows it detects the shared plugin junction and avoids copying files onto themselves.
+
+## Data, permissions and privacy
+
+- Scan administration, settings, Hide and Clear remain administrator-only.
+- Public users receive result snapshots but cannot change scanner settings.
+- A public socket may tune only while its own temporary tuner-control lease is valid.
+- Browser settings and hidden-frequency rules are stored in that browser profile.
+- Active scans and aggregated results are held in Webserver memory. Restarting the Webserver clears them.
+- PDF and CSV reports are generated locally in the browser. No report is uploaded by this plugin.
+- Topographic report maps request tiles from OpenTopoMap and use OpenStreetMap/SRTM data attribution.
+
+## Development
+
+The scan engine and asset publisher have dependency-free Node test suites:
+
+```bash
+node --test FMScanMonitor/fm-scan-monitor-engine.test.js FMScanMonitor/fm-scan-monitor-assets.test.js
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) before proposing a change. Security issues should follow [SECURITY.md](SECURITY.md).
+
+## Credits and license
+
+FM Scan Monitor is an original, independent implementation by Aurel. Highpoint2000 Scanner 4.7a was studied as a functional and compatibility reference, but is not a runtime dependency.
+
+FM Scan Monitor is released under the [MIT License](LICENSE). The bundled jsPDF build retains its own MIT notice; see [third-party notices](THIRD_PARTY_NOTICES.md).

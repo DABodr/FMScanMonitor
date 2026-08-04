@@ -1,0 +1,10 @@
+node_modules/
+plugins_configs/
+*.log
+serverlog.txt
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+coverage/
+*.local

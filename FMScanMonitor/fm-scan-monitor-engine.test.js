@@ -1,0 +1,293 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {
+    FMScanMonitorEngine,
+    consolidateTelemetrySamples,
+    normalizeTelemetry,
+    normalizeTransmitterCountry,
+    publicTuneAccessMode,
+    sanitizeSettings
+} = require('./fm-scan-monitor-engine');
+
+test('sanitizes the shared LOC and DX distance thresholds', () => {
+    const configured = sanitizeSettings({ localDistanceKm: 15, dxDistanceKm: 250 });
+    assert.equal(configured.localDistanceKm, 15);
+    assert.equal(configured.dxDistanceKm, 250);
+    assert.equal(configured.publicControlTimeoutMinutes, 10);
+    assert.equal(sanitizeSettings({ publicControlTimeoutMinutes: 0 }).publicControlTimeoutMinutes, 0);
+    assert.equal(sanitizeSettings({ publicControlTimeoutMinutes: 25 }).publicControlTimeoutMinutes, 25);
+    assert.equal(sanitizeSettings({ publicControlTimeoutMinutes: 2000 }).publicControlTimeoutMinutes, 1440);
+    assert.equal(sanitizeSettings({ dxDistanceKm: 5000 }).dxDistanceKm, 4000);
+    assert.equal(sanitizeSettings({ dxDistanceKm: 'invalid' }).dxDistanceKm, 100);
+    assert.equal(sanitizeSettings({ dxDistanceKm: 5 }).localDistanceKm, 4);
+    assert.throws(
+        () => sanitizeSettings({ localDistanceKm: 100, dxDistanceKm: 100 }),
+        /LOC distance threshold must be lower/
+    );
+});
+
+test('normalizes FMLIST country identifiers for compact station labels', () => {
+    assert.equal(normalizeTransmitterCountry('F'), 'FR');
+    assert.equal(normalizeTransmitterCountry('BEL'), 'BEL');
+    assert.equal(normalizeTransmitterCountry('HOL'), 'NL');
+    assert.equal(normalizeTransmitterCountry('D'), 'DE');
+    assert.equal(normalizeTransmitterCountry('SUI'), 'CH');
+    assert.equal(normalizeTransmitterCountry('USA'), 'USA');
+});
+
+test('grants public station tuning only in safe scanner states', () => {
+    assert.equal(publicTuneAccessMode({ canUsePublicTuner: true, scanning: false }), 'idle');
+    assert.equal(publicTuneAccessMode({
+        canUsePublicTuner: true,
+        scanning: true,
+        paused: true,
+        publicControlUsers: 0
+    }), 'administrator-pause');
+    assert.equal(publicTuneAccessMode({
+        canUsePublicTuner: true,
+        scanning: true,
+        paused: true,
+        ownsPublicControl: true,
+        publicControlUsers: 2
+    }), 'owned-pause');
+    assert.equal(publicTuneAccessMode({
+        canUsePublicTuner: true,
+        scanning: true,
+        paused: true,
+        publicControlUsers: 1
+    }), '');
+    assert.equal(publicTuneAccessMode({ canUsePublicTuner: true, scanning: true, paused: false }), '');
+    assert.equal(publicTuneAccessMode({ canUsePublicTuner: false, scanning: false }), '');
+});
+
+function telemetry({ freq = 102.2, sig = 65, pi = 'F748', ps = 'CHAMP FM', psErrors = '0,0,0,0,0,0,0,0', tx = 'Champagne FM', itu = 'F' } = {}) {
+    return normalizeTelemetry({
+        freq,
+        sig,
+        pi,
+        ps,
+        ps_errors: psErrors,
+        rds: Boolean(pi),
+        st: true,
+        txInfo: pi ? { pi, id: '1', tx, city: 'Charleville-Mézières', itu, dist: 5, azi: 180, erp: 1, pol: 'V' } : null,
+        receiverLocation: { latitude: 49.76, longitude: 4.72 }
+    });
+}
+
+function result({ frequency, signal, pi, ps, transmitterName = ps } = {}) {
+    return {
+        frequency,
+        signal,
+        pi,
+        ps,
+        psConfirmed: Boolean(pi && ps),
+        stereo: true,
+        rds: Boolean(pi),
+        transmitterName,
+        transmitterSite: 'Test',
+        transmitterCountry: 'France'
+    };
+}
+
+function engine() {
+    return new FMScanMonitorEngine({
+        sendCommand: async () => true,
+        readTelemetry: async () => ({}),
+        publish: () => {}
+    });
+}
+
+async function waitFor(predicate, timeoutMs = 1500) {
+    const deadline = Date.now() + timeoutMs;
+    while (!predicate() && Date.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    assert.equal(predicate(), true, 'Timed out waiting for scanner state.');
+}
+
+test('pauses without ending a continuous scan and retries the interrupted frequency on resume', async () => {
+    const commands = [];
+    const scanner = new FMScanMonitorEngine({
+        sendCommand: async command => {
+            commands.push(command);
+            return true;
+        },
+        readTelemetry: async () => ({}),
+        publish: () => {}
+    });
+    scanner.start(true, {
+        startFrequency: 87.5,
+        endFrequency: 87.6,
+        step: 0.1,
+        tuningDelay: 200,
+        rdsTimeout: 0
+    });
+    await waitFor(() => commands.length === 1);
+    assert.equal(scanner.pause('Tuner in use'), true);
+    await waitFor(() => scanner.paused === true);
+    const pausedCommandCount = commands.length;
+    await new Promise(resolve => setTimeout(resolve, 250));
+    assert.equal(commands.length, pausedCommandCount);
+    assert.equal(scanner.snapshot().scanning, true);
+    assert.equal(scanner.snapshot().continuous, true);
+    assert.equal(scanner.resume(), true);
+    await waitFor(() => commands.length > pausedCommandCount);
+    assert.equal(commands[pausedCommandCount], 'T87500');
+    scanner.stop();
+    await scanner.runPromise;
+    assert.equal(scanner.scanning, false);
+    assert.equal(scanner.paused, false);
+});
+
+test('stopping a paused scan wakes the engine and completes cleanly', async () => {
+    const commands = [];
+    const scanner = new FMScanMonitorEngine({
+        sendCommand: async command => {
+            commands.push(command);
+            return true;
+        },
+        readTelemetry: async () => ({}),
+        publish: () => {}
+    });
+    scanner.start(true, {
+        startFrequency: 87.5,
+        endFrequency: 87.6,
+        step: 0.1,
+        tuningDelay: 200,
+        rdsTimeout: 0
+    });
+    await waitFor(() => commands.length === 1);
+    scanner.pause('Tuner in use');
+    scanner.stop();
+    await scanner.runPromise;
+    assert.equal(scanner.scanning, false);
+    assert.equal(scanner.paused, false);
+    assert.equal(scanner.status, 'Idle');
+});
+
+test('tunes during a public pause without ending the continuous scan', async () => {
+    const commands = [];
+    const scanner = new FMScanMonitorEngine({
+        sendCommand: async command => {
+            commands.push(command);
+            return true;
+        },
+        readTelemetry: async () => ({}),
+        publish: () => {}
+    });
+    scanner.start(true, {
+        startFrequency: 87.5,
+        endFrequency: 87.6,
+        step: 0.1,
+        tuningDelay: 200,
+        rdsTimeout: 0
+    });
+    await waitFor(() => commands.length === 1);
+    scanner.pause('Tuner in use');
+    await scanner.tune(99.5, { preservePausedScan: true });
+    const pausedCommandCount = commands.length;
+    assert.equal(commands[pausedCommandCount - 1], 'T99500');
+    assert.equal(scanner.scanning, true);
+    assert.equal(scanner.paused, true);
+    assert.equal(scanner.continuous, true);
+    assert.equal(scanner.frequency, 99.5);
+    assert.equal(scanner.status, 'Tuned to 99.500 MHz');
+    await new Promise(resolve => setTimeout(resolve, 250));
+    assert.equal(commands.length, pausedCommandCount);
+    scanner.resume();
+    await waitFor(() => commands.length > pausedCommandCount);
+    assert.equal(commands[pausedCommandCount], 'T87500');
+    scanner.stop();
+    await scanner.runPromise;
+});
+
+test('keeps the administrator Tune behavior that ends an active scan', async () => {
+    const commands = [];
+    const scanner = new FMScanMonitorEngine({
+        sendCommand: async command => {
+            commands.push(command);
+            return true;
+        },
+        readTelemetry: async () => ({}),
+        publish: () => {}
+    });
+    scanner.start(true, {
+        startFrequency: 87.5,
+        endFrequency: 87.6,
+        step: 0.1,
+        tuningDelay: 200,
+        rdsTimeout: 0
+    });
+    await waitFor(() => commands.length === 1);
+    await scanner.tune(99.5);
+    assert.equal(scanner.scanning, false);
+    assert.equal(scanner.paused, false);
+    assert.equal(commands[commands.length - 1], 'T99500');
+});
+
+test('rejects a PS carrying the high error values reported during RDS startup', () => {
+    const corrupt = telemetry({ ps: 'CH', psErrors: '0,0,10,10,10,10,10,10' });
+    assert.equal(corrupt.psReliable, false);
+    const consolidated = consolidateTelemetrySamples([corrupt, corrupt, corrupt]);
+    assert.equal(consolidated.pi, 'F748');
+    assert.equal(consolidated.ps, '');
+    assert.equal(consolidated.psConfirmed, false);
+});
+
+test('accepts a PI and PS only after three clean matching samples', () => {
+    const corrupt = telemetry({ ps: 'CH', psErrors: '0,0,10,10,10,10,10,10' });
+    const clean = telemetry();
+    const consolidated = consolidateTelemetrySamples([corrupt, clean, clean, clean]);
+    assert.equal(consolidated.pi, 'F748');
+    assert.equal(consolidated.ps, 'CHAMP FM');
+    assert.equal(consolidated.psConfirmed, true);
+    assert.equal(consolidated.rdsPsVotes, 3);
+});
+
+test('does not confirm a changing or deformed PS without a stable majority', () => {
+    const samples = ['EU  PE 1', 'EURO E 1', 'EUROPE', 'EUROPE1'].map(ps => telemetry({ pi: 'F213', ps, tx: 'Europe 1' }));
+    const consolidated = consolidateTelemetrySamples(samples);
+    assert.equal(consolidated.pi, 'F213');
+    assert.equal(consolidated.ps, '');
+    assert.equal(consolidated.psConfirmed, false);
+});
+
+test('keeps the first confirmed PS instead of overwriting it with a later deformation', () => {
+    const scanner = engine();
+    scanner.addResult(result({ frequency: 102.2, signal: 66, pi: 'F748', ps: 'CHAMP FM' }));
+    scanner.addResult(result({ frequency: 102.2, signal: 64, pi: 'F748', ps: 'CH MP FM' }));
+    assert.equal(scanner.results.get('102.200|F748').ps, 'CHAMP FM');
+});
+
+test('removes a weaker adjacent-channel image with the same PI and station identity', () => {
+    const scanner = engine();
+    scanner.addResult(result({ frequency: 90.0, signal: 52.8, pi: 'F202', ps: 'CULTURE', transmitterName: 'France Culture' }));
+    scanner.addResult(result({ frequency: 90.1, signal: 90.6, pi: 'F202', ps: 'CULTURE', transmitterName: 'France Culture' }));
+    assert.equal(scanner.results.has('90.000|F202'), false);
+    assert.equal(scanner.results.has('90.100|F202'), true);
+});
+
+test('rejects a weaker adjacent image even when it arrives after the centered station', () => {
+    const scanner = engine();
+    scanner.addResult(result({ frequency: 100.9, signal: 80.5, pi: 'F207', ps: 'ICICHAMP', transmitterName: 'ici Champagne-Ardenne' }));
+    scanner.addResult(result({ frequency: 100.8, signal: 45.7, pi: 'F207', ps: 'IC    MP', transmitterName: 'ici Champagne-Ardenne' }));
+    assert.equal(scanner.results.has('100.800|F207'), false);
+    assert.equal(scanner.results.has('100.900|F207'), true);
+});
+
+test('keeps adjacent frequencies when their PI codes identify different stations', () => {
+    const scanner = engine();
+    scanner.addResult(result({ frequency: 90.0, signal: 52, pi: 'F201', ps: 'INTER' }));
+    scanner.addResult(result({ frequency: 90.1, signal: 90, pi: 'F202', ps: 'CULTURE' }));
+    assert.equal(scanner.results.size, 2);
+});
+
+test('replaces an anonymous frequency result when confirmed RDS arrives later', () => {
+    const scanner = engine();
+    scanner.addResult(result({ frequency: 94.6, signal: 40, pi: '', ps: '' }));
+    scanner.addResult(result({ frequency: 94.6, signal: 75, pi: 'F20C', ps: 'RCF51-08' }));
+    assert.equal(scanner.results.has('94.600|-'), false);
+    assert.equal(scanner.results.has('94.600|F20C'), true);
+});

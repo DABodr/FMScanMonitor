@@ -1,0 +1,301 @@
+'use strict';
+
+const http = require('http');
+const pluginsApi = require('../../server/plugins_api');
+const { logInfo, logWarn, logError } = require('../../server/console');
+const { publishStaticAssets } = require('./fm-scan-monitor-assets');
+const { FMScanMonitorEngine, publicTuneAccessMode } = require('./fm-scan-monitor-engine');
+
+try {
+    const assetPublication = publishStaticAssets();
+    if (assetPublication.copied.length) {
+        logInfo(`[FM Scan Monitor] Published ${assetPublication.copied.length} browser asset(s) for this platform.`);
+    }
+} catch (error) {
+    logWarn(`[FM Scan Monitor] Browser asset publication failed: ${error.message}`);
+}
+
+const COMMAND_TYPE = 'FMScanMonitor/command';
+const STATE_TYPE = 'FMScanMonitor/state';
+const ERROR_TYPE = 'FMScanMonitor/error';
+const PUBLIC_CONTROL_EXPIRED_TYPE = 'FMScanMonitor/public-control-expired';
+const PUBLIC_CONTROL_RESUME_DELAY_MS = 10000;
+const clients = new Map();
+const publicControlLeases = new Set();
+let publicControlResumeTimer = null;
+let publicControlExpiryTimer = null;
+let publicControlExpiresAt = null;
+
+function settingsForTuner(settings = {}) {
+    const config = pluginsApi.getServerConfig();
+    const configuredStart = Number(config?.webserver?.tuningLowerLimit);
+    const configuredEnd = Number(config?.webserver?.tuningUpperLimit);
+    const startFrequency = Number.isFinite(configuredStart) ? configuredStart : 87.5;
+    const endFrequency = Number.isFinite(configuredEnd) ? configuredEnd : 108.0;
+    if (startFrequency >= endFrequency) throw new Error('The Webserver tuner frequency range is invalid.');
+    return {
+        ...settings,
+        startFrequency,
+        endFrequency,
+        step: 0.1,
+        tuningDelay: 450
+    };
+}
+
+function send(ws, type, value) {
+    if (!ws || ws.readyState !== 1) return;
+    try {
+        ws.send(JSON.stringify({ type, value }));
+    } catch (error) {
+        logWarn(`[FM Scan Monitor] Client update failed: ${error.message}`);
+    }
+}
+
+function canClientTune(client = {}) {
+    const config = pluginsApi.getServerConfig();
+    if (client.isAdmin) return true;
+    if (config?.lockToAdmin) return false;
+    return Boolean(config?.publicTuner || client.isTuneAuthenticated);
+}
+
+function snapshotForClient(snapshot, client = {}, ws = null) {
+    const remainingMs = publicControlExpiresAt == null
+        ? null
+        : Math.max(0, publicControlExpiresAt - Date.now());
+    const enrichedSnapshot = {
+        ...snapshot,
+        publicControlUsers: publicControlLeases.size,
+        hasPublicControl: Boolean(ws && publicControlLeases.has(ws)),
+        canUsePublicTuner: canClientTune(client),
+        publicControlRemainingMs: remainingMs,
+        publicControlUnlimited: Boolean(publicControlLeases.size && publicControlExpiresAt == null)
+    };
+    if (client.isAdmin) return enrichedSnapshot;
+    const { settings, ...publicSnapshot } = enrichedSnapshot;
+    return {
+        ...publicSnapshot,
+        localDistanceKm: settings?.localDistanceKm,
+        dxDistanceKm: settings?.dxDistanceKm,
+        readOnly: true
+    };
+}
+
+function sendSnapshot(ws, client = clients.get(ws), snapshot = engine.snapshot()) {
+    send(ws, STATE_TYPE, snapshotForClient(snapshot, client, ws));
+}
+
+function publish(snapshot) {
+    if (!snapshot.scanning) {
+        cancelPublicControlResume();
+        cancelPublicControlExpiry();
+        if (publicControlLeases.size) publicControlLeases.clear();
+    }
+    clients.forEach((client, ws) => sendSnapshot(ws, client, snapshot));
+}
+
+function cancelPublicControlResume() {
+    if (!publicControlResumeTimer) return;
+    clearTimeout(publicControlResumeTimer);
+    publicControlResumeTimer = null;
+}
+
+function cancelPublicControlExpiry() {
+    if (publicControlExpiryTimer) clearTimeout(publicControlExpiryTimer);
+    publicControlExpiryTimer = null;
+    publicControlExpiresAt = null;
+}
+
+function configuredPublicControlTimeoutMinutes() {
+    const value = Number(engine.settings?.publicControlTimeoutMinutes);
+    return Number.isFinite(value) ? Math.min(1440, Math.max(0, value)) : 10;
+}
+
+function armPublicControlExpiry() {
+    cancelPublicControlExpiry();
+    if (!publicControlLeases.size) return;
+    const timeoutMinutes = configuredPublicControlTimeoutMinutes();
+    if (timeoutMinutes === 0) return;
+    const durationMs = timeoutMinutes * 60 * 1000;
+    publicControlExpiresAt = Date.now() + durationMs;
+    publicControlExpiryTimer = setTimeout(expirePublicControl, durationMs);
+}
+
+function expirePublicControl() {
+    const expiredClients = [...publicControlLeases];
+    cancelPublicControlExpiry();
+    publicControlLeases.clear();
+    expiredClients.forEach(ws => send(
+        ws,
+        PUBLIC_CONTROL_EXPIRED_TYPE,
+        'Public tuner control time limit reached. The scan has resumed.'
+    ));
+    if (!engine.resume()) publish(engine.snapshot());
+}
+
+function schedulePublicControlResume() {
+    cancelPublicControlResume();
+    if (publicControlLeases.size || !engine.scanning || !engine.paused) return;
+    publicControlResumeTimer = setTimeout(() => {
+        publicControlResumeTimer = null;
+        if (!publicControlLeases.size) engine.resume();
+    }, PUBLIC_CONTROL_RESUME_DELAY_MS);
+    publish(engine.snapshot());
+}
+
+function acquirePublicControl(ws, client) {
+    if (client?.isAdmin) throw new Error('Public tuner control is only available outside administrator mode.');
+    if (!canClientTune(client)) throw new Error('The public tuner is currently locked.');
+    if (!engine.scanning) throw new Error('No scan is currently running.');
+    cancelPublicControlResume();
+    publicControlLeases.add(ws);
+    armPublicControlExpiry();
+    if (!engine.pause('Tuner in use')) publish(engine.snapshot());
+}
+
+function releasePublicControl(ws) {
+    if (!publicControlLeases.delete(ws)) return;
+    if (publicControlLeases.size) publish(engine.snapshot());
+    else {
+        cancelPublicControlExpiry();
+        schedulePublicControlResume();
+    }
+}
+
+function removeClient(ws) {
+    clients.delete(ws);
+    releasePublicControl(ws);
+}
+
+function readTelemetry() {
+    const config = pluginsApi.getServerConfig();
+    const port = Number(config?.webserver?.webserverPort) || 8080;
+    return new Promise((resolve, reject) => {
+        const request = http.get({ hostname: '127.0.0.1', port, path: '/api', timeout: 2500 }, response => {
+            if (response.statusCode !== 200) {
+                response.resume();
+                reject(new Error(`Telemetry API returned ${response.statusCode}.`));
+                return;
+            }
+            let body = '';
+            response.setEncoding('utf8');
+            response.on('data', chunk => {
+                body += chunk;
+                if (body.length > 1024 * 1024) request.destroy(new Error('Telemetry response is too large.'));
+            });
+            response.on('end', () => {
+                try {
+                    const telemetry = JSON.parse(body);
+                    const receiverLatitude = Number(config?.identification?.lat);
+                    const receiverLongitude = Number(config?.identification?.lon);
+                    if (Number.isFinite(receiverLatitude) && Number.isFinite(receiverLongitude)) {
+                        telemetry.receiverLocation = {
+                            latitude: receiverLatitude,
+                            longitude: receiverLongitude
+                        };
+                    }
+                    resolve(telemetry);
+                }
+                catch (_) { reject(new Error('Telemetry API returned invalid JSON.')); }
+            });
+        });
+        request.on('timeout', () => request.destroy(new Error('Telemetry API timed out.')));
+        request.on('error', reject);
+    });
+}
+
+const engine = new FMScanMonitorEngine({
+    sendCommand: command => pluginsApi.sendPrivilegedCommand(command, true),
+    readTelemetry,
+    publish,
+    log(level, error) {
+        if (level === 'error') logError(`[FM Scan Monitor] ${error.message || error}`);
+    }
+});
+
+async function handleCommand(ws, message, client) {
+    const value = message.value && typeof message.value === 'object' ? message.value : {};
+    if (value.action === 'get-state') {
+        sendSnapshot(ws, client);
+        return;
+    }
+    if (value.action === 'acquire-public-control') {
+        acquirePublicControl(ws, client);
+        return;
+    }
+    if (value.action === 'release-public-control') {
+        releasePublicControl(ws);
+        return;
+    }
+    if (value.action === 'tune' && !client?.isAdmin) {
+        const accessMode = publicTuneAccessMode({
+            canUsePublicTuner: canClientTune(client),
+            scanning: engine.scanning,
+            paused: engine.paused,
+            ownsPublicControl: publicControlLeases.has(ws),
+            publicControlUsers: publicControlLeases.size
+        });
+        if (!accessMode) throw new Error('Public tuning is not available in the current scanner state.');
+        await engine.tune(value.frequency, { preservePausedScan: accessMode !== 'idle' });
+        return;
+    }
+    if (!client?.isAdmin) throw new Error('Administrator access is required for scanner controls.');
+    switch (value.action) {
+        case 'start':
+            engine.start(Boolean(value.continuous), settingsForTuner(value.settings));
+            break;
+        case 'stop':
+            engine.stop();
+            break;
+        case 'tune':
+            await engine.tune(value.frequency);
+            break;
+        case 'clear':
+            engine.clear();
+            break;
+        case 'settings':
+            {
+                const settings = settingsForTuner(value.settings);
+                if (engine.scanning) {
+                    engine.setPublicControlTimeoutMinutes(settings.publicControlTimeoutMinutes);
+                } else {
+                    engine.setSettings(settings);
+                }
+                if (publicControlLeases.size) {
+                    armPublicControlExpiry();
+                    publish(engine.snapshot());
+                }
+            }
+            break;
+        default:
+            throw new Error('Unknown FM Scan Monitor command.');
+    }
+}
+
+const pluginsWss = pluginsApi.getPluginsWss();
+if (!pluginsWss) {
+    logError('[FM Scan Monitor] Plugin WebSocket is unavailable.');
+} else {
+    pluginsWss.on('connection', (ws, request) => {
+        const client = {
+            isAdmin: request?.session?.isAdminAuthenticated === true,
+            isTuneAuthenticated: request?.session?.isTuneAuthenticated === true
+        };
+        clients.set(ws, client);
+        sendSnapshot(ws, client);
+        ws.on('message', raw => {
+            let message;
+            try { message = JSON.parse(raw.toString()); }
+            catch (_) { return; }
+            if (message?.type !== COMMAND_TYPE) return;
+            handleCommand(ws, message, client).catch(error => {
+                logWarn(`[FM Scan Monitor] Command rejected: ${error.message}`);
+                send(ws, ERROR_TYPE, error.message || 'Command failed.');
+            });
+        });
+        ws.on('close', () => removeClient(ws));
+        ws.on('error', () => removeClient(ws));
+    });
+    logInfo('[FM Scan Monitor] Persistent scan engine is ready.');
+}
+
+module.exports = { engine };
