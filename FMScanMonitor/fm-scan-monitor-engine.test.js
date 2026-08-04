@@ -8,8 +8,33 @@ const {
     normalizeTelemetry,
     normalizeTransmitterCountry,
     publicTuneAccessMode,
+    retryAsync,
     sanitizeSettings
 } = require('./fm-scan-monitor-engine');
+
+test('retries a transient telemetry operation and returns the recovered value', async () => {
+    let calls = 0;
+    const value = await retryAsync(async attempt => {
+        calls += 1;
+        if (attempt < 3) throw new Error('temporary telemetry delay');
+        return { frequency: 100.9 };
+    }, { attempts: 3, delayMs: 0 });
+
+    assert.deepEqual(value, { frequency: 100.9 });
+    assert.equal(calls, 3);
+});
+
+test('preserves the last telemetry error after all retry attempts fail', async () => {
+    let calls = 0;
+    await assert.rejects(
+        retryAsync(async () => {
+            calls += 1;
+            throw new Error(`failure ${calls}`);
+        }, { attempts: 3, delayMs: 0 }),
+        /failure 3/
+    );
+    assert.equal(calls, 3);
+});
 
 test('sanitizes the shared LOC and DX distance thresholds', () => {
     const configured = sanitizeSettings({ localDistanceKm: 15, dxDistanceKm: 250 });

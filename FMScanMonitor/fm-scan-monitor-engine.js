@@ -35,6 +35,22 @@ function sleep(milliseconds) {
     return new Promise(resolve => setTimeout(resolve, milliseconds));
 }
 
+async function retryAsync(operation, { attempts = 3, delayMs = 250 } = {}) {
+    if (typeof operation !== 'function') throw new TypeError('A retry operation is required.');
+    const maximumAttempts = Math.max(1, Math.trunc(Number(attempts) || 1));
+    const retryDelay = Math.max(0, Number(delayMs) || 0);
+    let lastError = null;
+    for (let attempt = 1; attempt <= maximumAttempts; attempt += 1) {
+        try {
+            return await operation(attempt);
+        } catch (error) {
+            lastError = error instanceof Error ? error : new Error(String(error));
+            if (attempt < maximumAttempts && retryDelay > 0) await sleep(retryDelay);
+        }
+    }
+    throw lastError;
+}
+
 function normalizePi(value) {
     const pi = String(value ?? '').trim().toUpperCase();
     return /^[0-9A-F]{4}$/.test(pi) && pi !== '0000' ? pi : '';
@@ -588,5 +604,6 @@ module.exports = {
     normalizeTransmitterCountry,
     parsePsErrors,
     publicTuneAccessMode,
+    retryAsync,
     sanitizeSettings
 };

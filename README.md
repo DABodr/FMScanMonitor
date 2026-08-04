@@ -2,7 +2,7 @@
 
 **FM Scan Monitor by Aurel** is a standalone desktop and mobile FM band scanner, reception logger and reporting plugin for [FM-DX Webserver](https://github.com/NoobishSVK/fm-dx-webserver).
 
-[![Version](https://img.shields.io/badge/version-0.9.8-2ea44f)](https://github.com/DABodr/FMScanMonitor/releases)
+[![Version](https://img.shields.io/badge/version-0.9.9-2ea44f)](https://github.com/DABodr/FMScanMonitor/releases)
 [![Tests](https://github.com/DABodr/FMScanMonitor/actions/workflows/test.yml/badge.svg)](https://github.com/DABodr/FMScanMonitor/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
@@ -21,7 +21,7 @@ It runs beside the Webserver's existing features and uses its public plugin inte
 - Password-free public tuner handover: a visitor can pause a continuous scan, use the tuner for a limited time, then release it. Disconnect and timeout recovery resume the scan automatically.
 - Windows, Linux and Raspberry Pi OS support.
 
-Current release: **0.9.8**. See the [changelog](FMScanMonitor/CHANGELOG.md) for the complete history.
+Current release: **0.9.9**. See the [changelog](FMScanMonitor/CHANGELOG.md) for the complete history.
 
 ## Install
 
@@ -42,7 +42,7 @@ plugins/
 2. Copy `FMScanMonitorPlugin.js` and the complete `FMScanMonitor` directory into the FM-DX Webserver `plugins` directory.
 3. Restart FM-DX Webserver.
 4. Sign in as administrator and open **Administration > Plugins**.
-5. Enable **FM Scan Monitor by Aurel [v0.9.8]**, save, and restart the Webserver once more.
+5. Enable **FM Scan Monitor by Aurel [v0.9.9]**, save, and restart the Webserver once more.
 6. Reload the receiver page. Use a hard refresh if an older version was previously installed.
 
 For Updater installation, upgrades, platform notes and exact paths, read the [installation guide](INSTALLATION.md).

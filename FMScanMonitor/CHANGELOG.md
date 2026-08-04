@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.9
+
+- Retry the internal telemetry request up to three times when the Webserver event loop is temporarily busy.
+- Keep a single transient `/api` delay from stopping a continuous scan and leaving a permanent error status.
+- Report the attempt count only when all recovery attempts fail.
+
 ## 0.9.8
 
 - Limit simultaneous OpenTopoMap downloads, with a stricter three-request limit on iPhone and iPad.

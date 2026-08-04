@@ -4,7 +4,7 @@ const http = require('http');
 const pluginsApi = require('../../server/plugins_api');
 const { logInfo, logWarn, logError } = require('../../server/console');
 const { publishStaticAssets } = require('./fm-scan-monitor-assets');
-const { FMScanMonitorEngine, publicTuneAccessMode } = require('./fm-scan-monitor-engine');
+const { FMScanMonitorEngine, publicTuneAccessMode, retryAsync } = require('./fm-scan-monitor-engine');
 
 try {
     const assetPublication = publishStaticAssets();
@@ -20,6 +20,9 @@ const STATE_TYPE = 'FMScanMonitor/state';
 const ERROR_TYPE = 'FMScanMonitor/error';
 const PUBLIC_CONTROL_EXPIRED_TYPE = 'FMScanMonitor/public-control-expired';
 const PUBLIC_CONTROL_RESUME_DELAY_MS = 10000;
+const TELEMETRY_REQUEST_TIMEOUT_MS = 2500;
+const TELEMETRY_RETRY_ATTEMPTS = 3;
+const TELEMETRY_RETRY_DELAY_MS = 250;
 const clients = new Map();
 const publicControlLeases = new Set();
 let publicControlResumeTimer = null;
@@ -166,11 +169,15 @@ function removeClient(ws) {
     releasePublicControl(ws);
 }
 
-function readTelemetry() {
-    const config = pluginsApi.getServerConfig();
+function requestTelemetry(config) {
     const port = Number(config?.webserver?.webserverPort) || 8080;
     return new Promise((resolve, reject) => {
-        const request = http.get({ hostname: '127.0.0.1', port, path: '/api', timeout: 2500 }, response => {
+        const request = http.get({
+            hostname: '127.0.0.1',
+            port,
+            path: '/api',
+            timeout: TELEMETRY_REQUEST_TIMEOUT_MS
+        }, response => {
             if (response.statusCode !== 200) {
                 response.resume();
                 reject(new Error(`Telemetry API returned ${response.statusCode}.`));
@@ -201,6 +208,19 @@ function readTelemetry() {
         request.on('timeout', () => request.destroy(new Error('Telemetry API timed out.')));
         request.on('error', reject);
     });
+}
+
+async function readTelemetry() {
+    const config = pluginsApi.getServerConfig();
+    try {
+        return await retryAsync(
+            () => requestTelemetry(config),
+            { attempts: TELEMETRY_RETRY_ATTEMPTS, delayMs: TELEMETRY_RETRY_DELAY_MS }
+        );
+    } catch (error) {
+        const detail = String(error?.message || 'Telemetry API request failed').replace(/\.$/, '');
+        throw new Error(`${detail} after ${TELEMETRY_RETRY_ATTEMPTS} attempts.`);
+    }
 }
 
 const engine = new FMScanMonitorEngine({
