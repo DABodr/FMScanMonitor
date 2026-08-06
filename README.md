@@ -2,7 +2,7 @@
 
 **FM Scan Monitor by Aurel** is a standalone desktop and mobile FM band scanner, reception logger and reporting plugin for [FM-DX Webserver](https://github.com/NoobishSVK/fm-dx-webserver).
 
-[![Version](https://img.shields.io/badge/version-0.9.11-2ea44f)](https://github.com/DABodr/FMScanMonitor/releases)
+[![Version](https://img.shields.io/badge/version-0.9.12-2ea44f)](https://github.com/DABodr/FMScanMonitor/releases)
 [![Tests](https://github.com/DABodr/FMScanMonitor/actions/workflows/test.yml/badge.svg)](https://github.com/DABodr/FMScanMonitor/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
@@ -19,9 +19,11 @@ It runs beside the Webserver's existing features and uses its public plugin inte
 - Expandable station details, direct Tune and administrator-only Hide actions.
 - CSV export and a complete PDF report with summary, signal bars, transmitter table and topographic map.
 - Password-free public tuner handover: a visitor can pause a continuous scan, use the tuner for a limited time, then release it. Disconnect and timeout recovery resume the scan automatically.
+- Compact live status and `Pause & tune` / `Release tuner` action inside the Webserver's existing Frequency card, with no replacement of the normal tuning arrows.
+- Mutual exclusion with Highpoint Scanner: FM Scan Monitor stops it before starting, pauses when Highpoint takes control and resumes after Highpoint releases the tuner.
 - Windows, Linux and Raspberry Pi OS support.
 
-Current release: **0.9.11**. See the [changelog](FMScanMonitor/CHANGELOG.md) for the complete history.
+Current release: **0.9.12**. See the [changelog](FMScanMonitor/CHANGELOG.md) for the complete history.
 
 ## Install
 
@@ -42,7 +44,7 @@ plugins/
 2. Copy `FMScanMonitorPlugin.js` and the complete `FMScanMonitor` directory into the FM-DX Webserver `plugins` directory.
 3. Restart FM-DX Webserver.
 4. Sign in as administrator and open **Administration > Plugins**.
-5. Enable **FM Scan Monitor by Aurel [v0.9.11]**, save, and restart the Webserver once more.
+5. Enable **FM Scan Monitor by Aurel [v0.9.12]**, save, and restart the Webserver once more.
 6. Reload the receiver page. Use a hard refresh if an older version was previously installed.
 
 For Updater installation, upgrades, platform notes and exact paths, read the [installation guide](INSTALLATION.md).
@@ -56,7 +58,7 @@ For Updater installation, upgrades, platform notes and exact paths, read the [in
 
 The frequency range and 0.1 MHz step are intentionally inherited from the tuner/Webserver. They are not duplicated in the plugin settings.
 
-Public visitors can view the live list without administrator access. While a continuous scan is running, the visitor must first use **Pause scan / Take control** in the list. The normal frequency and preset controls then unlock, station cards gain a **Tune** action and the red countdown shows the remaining control time. **Release tuner**, closing the last controlling tab or reaching the timeout resumes the scan. A red **Scan paused** label is only a status when an administrator has already stopped the scanner; it is not a button.
+Public visitors can view the live list without administrator access. While a continuous scan is running, the visitor uses **Pause & tune** directly below the main frequency display. The normal frequency and preset controls then unlock, station cards gain a **Tune** action and the red countdown shows the remaining control time. **Release tuner**, closing the last controlling tab or reaching the timeout resumes the scan. Administrators use the same prominent control to pause or resume an active scan. The original frequency arrows remain in place.
 
 The [user guide](USER_GUIDE.md) explains every control and the Android/iOS workflow.
 

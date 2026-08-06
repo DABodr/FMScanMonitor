@@ -27,3 +27,21 @@ test('uses the legacy Scanner stop protocol without changing the Scanner plugin'
     assert.match(implementation, /Scan:\s*'off'/);
     assert.match(implementation, /source:\s*'FM Scan Monitor'/);
 });
+
+test('mounts the scan status inside the existing Frequency card instead of the tuning arrows', () => {
+    const statusFunction = clientSource.indexOf('function ensureTunerStatusControl()');
+    const actionFunction = clientSource.indexOf('function handleTunerStatusAction', statusFunction);
+    const implementation = clientSource.slice(statusFunction, actionFunction);
+
+    assert.notEqual(statusFunction, -1);
+    assert.match(implementation, /getElementById\('freq-container'\)/);
+    assert.match(implementation, /frequencyPanel\.appendChild\(control\)/);
+    assert.doesNotMatch(implementation, /tune-buttons/);
+});
+
+test('provides Frequency-card actions for public and administrator tuner handover', () => {
+    assert.match(clientSource, /action = 'public-control'/);
+    assert.match(clientSource, /action = 'pause-admin'/);
+    assert.match(clientSource, /action = 'resume-admin'/);
+    assert.match(clientSource, /text = 'Highpoint Scanner active'/);
+});

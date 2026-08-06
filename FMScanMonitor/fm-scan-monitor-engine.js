@@ -106,6 +106,27 @@ function publicTuneAccessMode({
     return Math.max(0, Number(publicControlUsers) || 0) === 0 ? 'administrator-pause' : '';
 }
 
+function highpointScannerState(message) {
+    if (!message || message.type !== 'Scanner' || !message.value || typeof message.value !== 'object') return null;
+    const status = String(message.value.status ?? '').trim().toLowerCase();
+    if (!['broadcast', 'command', 'send'].includes(status)) return null;
+    const scan = String(message.value.Scan ?? '').trim().toLowerCase();
+    if (scan === 'on') return true;
+    if (scan === 'off') return false;
+    return null;
+}
+
+function shouldResumeAfterHighpoint({
+    scanning = false,
+    paused = false,
+    pauseReason = '',
+    publicControlUsers = 0
+} = {}) {
+    if (!scanning) return false;
+    if (!paused) return true;
+    return Math.max(0, Number(publicControlUsers) || 0) > 0 || pauseReason === 'Tuner in use';
+}
+
 function destinationPoint(latitude, longitude, distanceKm, azimuthDeg) {
     if (![latitude, longitude, distanceKm, azimuthDeg].every(Number.isFinite)) return null;
     const angularDistance = distanceKm / 6371;
@@ -353,8 +374,9 @@ class FMScanMonitorEngine {
         return true;
     }
 
-    pause(reason = 'Tuner in use') {
-        if (!this.scanning || this.paused) return false;
+    pause(reason = 'Tuner in use', { replaceReason = false } = {}) {
+        if (!this.scanning) return false;
+        if (this.paused && !replaceReason) return false;
         this.paused = true;
         this.pauseReason = String(reason || 'Tuner in use');
         this.frequency = null;
@@ -627,7 +649,9 @@ module.exports = {
     normalizeTelemetry,
     normalizeTransmitterCountry,
     parsePsErrors,
+    highpointScannerState,
     publicTuneAccessMode,
     retryAsync,
-    sanitizeSettings
+    sanitizeSettings,
+    shouldResumeAfterHighpoint
 };

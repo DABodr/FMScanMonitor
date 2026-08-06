@@ -5,12 +5,23 @@ const assert = require('node:assert/strict');
 const {
     FMScanMonitorEngine,
     consolidateTelemetrySamples,
+    highpointScannerState,
     normalizeTelemetry,
     normalizeTransmitterCountry,
     publicTuneAccessMode,
     retryAsync,
-    sanitizeSettings
+    sanitizeSettings,
+    shouldResumeAfterHighpoint
 } = require('./fm-scan-monitor-engine');
+
+test('recognizes Highpoint Scanner ownership broadcasts and commands', () => {
+    assert.equal(highpointScannerState({ type: 'Scanner', value: { status: 'command', Scan: 'on' } }), true);
+    assert.equal(highpointScannerState({ type: 'Scanner', value: { status: 'broadcast', Scan: 'off' } }), false);
+    assert.equal(highpointScannerState({ type: 'Scanner', value: { status: 'send', Scan: 'on' } }), true);
+    assert.equal(highpointScannerState({ type: 'Scanner', value: { status: 'request', Scan: 'on' } }), null);
+    assert.equal(highpointScannerState({ type: 'Scanner', value: { status: 'command', Scan: '' } }), null);
+    assert.equal(highpointScannerState({ type: 'Other', value: { Scan: 'on' } }), null);
+});
 
 test('retries a transient telemetry operation and returns the recovered value', async () => {
     let calls = 0;
@@ -85,6 +96,28 @@ test('grants public station tuning only in safe scanner states', () => {
     }), '');
     assert.equal(publicTuneAccessMode({ canUsePublicTuner: true, scanning: true, paused: false }), '');
     assert.equal(publicTuneAccessMode({ canUsePublicTuner: false, scanning: false }), '');
+});
+
+test('lets a competing scanner replace the current pause reason safely', () => {
+    const scanner = new FMScanMonitorEngine({
+        sendCommand: async () => true,
+        readTelemetry: async () => ({}),
+        publish: () => {}
+    });
+    scanner.scanning = true;
+    assert.equal(scanner.pause('Tuner in use'), true);
+    assert.equal(scanner.pause('Highpoint Scanner active', { replaceReason: true }), true);
+    assert.equal(scanner.paused, true);
+    assert.equal(scanner.pauseReason, 'Highpoint Scanner active');
+    scanner.stop();
+});
+
+test('resumes after Highpoint only when FM scanning was active or publicly paused', () => {
+    assert.equal(shouldResumeAfterHighpoint({ scanning: true, paused: false }), true);
+    assert.equal(shouldResumeAfterHighpoint({ scanning: true, paused: true, pauseReason: 'Tuner in use' }), true);
+    assert.equal(shouldResumeAfterHighpoint({ scanning: true, paused: true, publicControlUsers: 1 }), true);
+    assert.equal(shouldResumeAfterHighpoint({ scanning: true, paused: true, pauseReason: 'Administrator tuner control' }), false);
+    assert.equal(shouldResumeAfterHighpoint({ scanning: false, paused: false }), false);
 });
 
 function telemetry({ freq = 102.2, sig = 65, pi = 'F748', ps = 'CHAMP FM', psErrors = '0,0,0,0,0,0,0,0', tx = 'Champagne FM', itu = 'F' } = {}) {

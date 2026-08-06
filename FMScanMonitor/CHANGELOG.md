@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.12
+
+- Add a compact, always-visible FM scan status and tuner-handover control inside the existing Webserver `Frequency` card on desktop and mobile.
+- Keep the original frequency-arrow area and surrounding receiver layout unchanged while scanner state, action and public-control countdown update in place.
+- Add administrator pause/resume actions to the new control and move the public `Pause & tune` / `Release tuner` action there.
+- Pause FM Scan Monitor automatically when Highpoint Scanner starts, then resume safely after Highpoint stops.
+- Reject simultaneous scanner starts and preserve manual or visitor pauses during scanner handover.
+
 ## 0.9.11
 
 - Stop an active Highpoint Scanner auto-scan before FM Scan Monitor starts a scan.
