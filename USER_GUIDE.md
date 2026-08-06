@@ -2,7 +2,7 @@
 
 ## Administrator workflow
 
-After signing in, the **Scan** launcher appears in normal page flow below the receiver controls. Open it to configure and start the scanner.
+After signing in, the **Scan** launcher appears in normal page flow below the receiver controls. Open it to configure and start the scanner. On desktop, the **Scan Monitor** shortcut beside the other plugin icons takes you directly to it and opens the panel.
 
 ### Settings
 
@@ -48,21 +48,23 @@ On iPhone and iPad, use **Share / save as PDF** in the report preview when you w
 
 ## Public visitor workflow
 
-A visitor does not see the administrator Scan launcher. The visitor can expand **Frequency scan list** and follow received stations live.
+A visitor does not see the administrator Scan launcher. The visitor can expand **Frequency scan list** and follow received stations live. On desktop, selecting **Scan Monitor** beside the other plugin icons automatically opens that list and scrolls to it.
 
 ### Taking temporary tuner control
 
 When a continuous scan is active:
 
-1. Expand **Frequency scan list**.
-2. Press **Pause scan** or **Take control**. On a narrow Android/iPhone display the action may be compact, so scroll the toolbar horizontally if necessary.
+1. Look below the Webserver's main frequency display for the compact **FM SCAN** status.
+2. Press **Pause & tune**. The control is kept in the same Frequency card on desktop, Android and iPhone, so the result toolbar does not need to be scrolled.
 3. Wait for the red countdown and **Release tuner** action. The normal frequency and preset controls are now unlocked for that browser tab, and every received station card exposes **Tune**.
 4. Listen or tune as required.
 5. Press **Release tuner** when finished.
 
 If the visitor closes the last controlling tab, loses the connection or reaches the configured time limit, the scanner resumes automatically. Refresh/reconnect recovery avoids abandoning a valid lease. Multiple open tabs are handled separately.
 
-If an administrator has already paused or stopped the scanner, public station-card **Tune** can appear immediately because there is no active scan to interrupt. The red **Scan paused** item is an informational status, not a clickable pause control.
+If an administrator has already stopped the scanner, public station-card **Tune** can appear immediately because there is no active scan to interrupt. While an active scan is paused, the Frequency-card action shows **Resume scan**, **Release tuner** or **Take control** according to the current user.
+
+FM Scan Monitor and Highpoint Scanner cannot scan simultaneously. Starting FM Scan Monitor first stops Highpoint's auto-scan. Starting Highpoint while FM Scan Monitor is running pauses FM Scan Monitor, displays **Highpoint Scanner active**, and resumes the FM scan shortly after Highpoint stops.
 
 Public tuner control grants no administrator rights: settings, scan start/stop, Hide, Clear and result management stay protected by the server.
 
@@ -76,7 +78,7 @@ Longer station stop times improve RDS and distance collection, but make a full p
 
 ### Pause appears not to work on Android
 
-Make sure the public **Frequency scan list** is expanded and use its **Pause scan / Take control** action, not a frequency preset. Presets intentionally remain locked until the public-control lease is acquired. A successful pause shows a countdown or **Release tuner**.
+Use **Pause & tune** below the main frequency display, not a frequency preset. Presets intentionally remain locked until the public-control lease is acquired. A successful pause shows a countdown and **Release tuner** in the same place.
 
 ### No distance, city or DX class appears
 

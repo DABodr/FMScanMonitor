@@ -5,11 +5,47 @@ const assert = require('node:assert/strict');
 const {
     FMScanMonitorEngine,
     consolidateTelemetrySamples,
+    highpointScannerState,
     normalizeTelemetry,
     normalizeTransmitterCountry,
     publicTuneAccessMode,
-    sanitizeSettings
+    retryAsync,
+    sanitizeSettings,
+    shouldResumeAfterHighpoint
 } = require('./fm-scan-monitor-engine');
+
+test('recognizes Highpoint Scanner ownership broadcasts and commands', () => {
+    assert.equal(highpointScannerState({ type: 'Scanner', value: { status: 'command', Scan: 'on' } }), true);
+    assert.equal(highpointScannerState({ type: 'Scanner', value: { status: 'broadcast', Scan: 'off' } }), false);
+    assert.equal(highpointScannerState({ type: 'Scanner', value: { status: 'send', Scan: 'on' } }), true);
+    assert.equal(highpointScannerState({ type: 'Scanner', value: { status: 'request', Scan: 'on' } }), null);
+    assert.equal(highpointScannerState({ type: 'Scanner', value: { status: 'command', Scan: '' } }), null);
+    assert.equal(highpointScannerState({ type: 'Other', value: { Scan: 'on' } }), null);
+});
+
+test('retries a transient telemetry operation and returns the recovered value', async () => {
+    let calls = 0;
+    const value = await retryAsync(async attempt => {
+        calls += 1;
+        if (attempt < 3) throw new Error('temporary telemetry delay');
+        return { frequency: 100.9 };
+    }, { attempts: 3, delayMs: 0 });
+
+    assert.deepEqual(value, { frequency: 100.9 });
+    assert.equal(calls, 3);
+});
+
+test('preserves the last telemetry error after all retry attempts fail', async () => {
+    let calls = 0;
+    await assert.rejects(
+        retryAsync(async () => {
+            calls += 1;
+            throw new Error(`failure ${calls}`);
+        }, { attempts: 3, delayMs: 0 }),
+        /failure 3/
+    );
+    assert.equal(calls, 3);
+});
 
 test('sanitizes the shared LOC and DX distance thresholds', () => {
     const configured = sanitizeSettings({ localDistanceKm: 15, dxDistanceKm: 250 });
@@ -62,6 +98,28 @@ test('grants public station tuning only in safe scanner states', () => {
     assert.equal(publicTuneAccessMode({ canUsePublicTuner: false, scanning: false }), '');
 });
 
+test('lets a competing scanner replace the current pause reason safely', () => {
+    const scanner = new FMScanMonitorEngine({
+        sendCommand: async () => true,
+        readTelemetry: async () => ({}),
+        publish: () => {}
+    });
+    scanner.scanning = true;
+    assert.equal(scanner.pause('Tuner in use'), true);
+    assert.equal(scanner.pause('Highpoint Scanner active', { replaceReason: true }), true);
+    assert.equal(scanner.paused, true);
+    assert.equal(scanner.pauseReason, 'Highpoint Scanner active');
+    scanner.stop();
+});
+
+test('resumes after Highpoint only when FM scanning was active or publicly paused', () => {
+    assert.equal(shouldResumeAfterHighpoint({ scanning: true, paused: false }), true);
+    assert.equal(shouldResumeAfterHighpoint({ scanning: true, paused: true, pauseReason: 'Tuner in use' }), true);
+    assert.equal(shouldResumeAfterHighpoint({ scanning: true, paused: true, publicControlUsers: 1 }), true);
+    assert.equal(shouldResumeAfterHighpoint({ scanning: true, paused: true, pauseReason: 'Administrator tuner control' }), false);
+    assert.equal(shouldResumeAfterHighpoint({ scanning: false, paused: false }), false);
+});
+
 function telemetry({ freq = 102.2, sig = 65, pi = 'F748', ps = 'CHAMP FM', psErrors = '0,0,0,0,0,0,0,0', tx = 'Champagne FM', itu = 'F' } = {}) {
     return normalizeTelemetry({
         freq,
@@ -106,6 +164,39 @@ async function waitFor(predicate, timeoutMs = 1500) {
     }
     assert.equal(predicate(), true, 'Timed out waiting for scanner state.');
 }
+
+test('waits for a slower tuner to confirm the requested frequency before measuring signal', async () => {
+    const commands = [];
+    const reportedFrequencies = [105.9, 105.9, 106.0];
+    let telemetryReads = 0;
+    const scanner = new FMScanMonitorEngine({
+        sendCommand: async command => {
+            commands.push(command);
+            return true;
+        },
+        readTelemetry: async () => ({
+            freq: reportedFrequencies[Math.min(telemetryReads++, reportedFrequencies.length - 1)],
+            sig: 55,
+            pi: '',
+            ps: '',
+            rds: false,
+            st: true
+        }),
+        publish: () => {}
+    });
+
+    const outcome = await scanner.scanFrequency(106.0, {
+        step: 0.1,
+        tuningDelay: 100,
+        signalThreshold: 30,
+        rdsTimeout: 0
+    });
+
+    assert.equal(outcome, 'complete');
+    assert.deepEqual(commands, ['T106000']);
+    assert.equal(telemetryReads, 3);
+    assert.equal(scanner.results.get('106.000|-').signal, 55);
+});
 
 test('pauses without ending a continuous scan and retries the interrupted frequency on resume', async () => {
     const commands = [];

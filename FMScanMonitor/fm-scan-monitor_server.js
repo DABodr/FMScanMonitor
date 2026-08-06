@@ -4,7 +4,13 @@ const http = require('http');
 const pluginsApi = require('../../server/plugins_api');
 const { logInfo, logWarn, logError } = require('../../server/console');
 const { publishStaticAssets } = require('./fm-scan-monitor-assets');
-const { FMScanMonitorEngine, publicTuneAccessMode } = require('./fm-scan-monitor-engine');
+const {
+    FMScanMonitorEngine,
+    highpointScannerState,
+    publicTuneAccessMode,
+    retryAsync,
+    shouldResumeAfterHighpoint
+} = require('./fm-scan-monitor-engine');
 
 try {
     const assetPublication = publishStaticAssets();
@@ -20,11 +26,18 @@ const STATE_TYPE = 'FMScanMonitor/state';
 const ERROR_TYPE = 'FMScanMonitor/error';
 const PUBLIC_CONTROL_EXPIRED_TYPE = 'FMScanMonitor/public-control-expired';
 const PUBLIC_CONTROL_RESUME_DELAY_MS = 10000;
+const HIGHPOINT_RESUME_DELAY_MS = 2000;
+const HIGHPOINT_PAUSE_REASON = 'Highpoint Scanner active';
+const TELEMETRY_REQUEST_TIMEOUT_MS = 2500;
+const TELEMETRY_RETRY_ATTEMPTS = 3;
+const TELEMETRY_RETRY_DELAY_MS = 250;
 const clients = new Map();
 const publicControlLeases = new Set();
 let publicControlResumeTimer = null;
 let publicControlExpiryTimer = null;
 let publicControlExpiresAt = null;
+let highpointScannerActive = false;
+let highpointResumeTimer = null;
 
 function settingsForTuner(settings = {}) {
     const config = pluginsApi.getServerConfig();
@@ -68,7 +81,8 @@ function snapshotForClient(snapshot, client = {}, ws = null) {
         hasPublicControl: Boolean(ws && publicControlLeases.has(ws)),
         canUsePublicTuner: canClientTune(client),
         publicControlRemainingMs: remainingMs,
-        publicControlUnlimited: Boolean(publicControlLeases.size && publicControlExpiresAt == null)
+        publicControlUnlimited: Boolean(publicControlLeases.size && publicControlExpiresAt == null),
+        highpointScannerActive
     };
     if (client.isAdmin) return enrichedSnapshot;
     const { settings, ...publicSnapshot } = enrichedSnapshot;
@@ -105,6 +119,22 @@ function cancelPublicControlExpiry() {
     publicControlExpiresAt = null;
 }
 
+function cancelHighpointResume() {
+    if (!highpointResumeTimer) return;
+    clearTimeout(highpointResumeTimer);
+    highpointResumeTimer = null;
+}
+
+function clearPublicControlLeases(message = '') {
+    const affectedClients = [...publicControlLeases];
+    publicControlLeases.clear();
+    cancelPublicControlResume();
+    cancelPublicControlExpiry();
+    if (message) {
+        affectedClients.forEach(ws => send(ws, PUBLIC_CONTROL_EXPIRED_TYPE, message));
+    }
+}
+
 function configuredPublicControlTimeoutMinutes() {
     const value = Number(engine.settings?.publicControlTimeoutMinutes);
     return Number.isFinite(value) ? Math.min(1440, Math.max(0, value)) : 10;
@@ -129,12 +159,12 @@ function expirePublicControl() {
         PUBLIC_CONTROL_EXPIRED_TYPE,
         'Public tuner control time limit reached. The scan has resumed.'
     ));
-    if (!engine.resume()) publish(engine.snapshot());
+    if (highpointScannerActive || !engine.resume()) publish(engine.snapshot());
 }
 
 function schedulePublicControlResume() {
     cancelPublicControlResume();
-    if (publicControlLeases.size || !engine.scanning || !engine.paused) return;
+    if (publicControlLeases.size || highpointScannerActive || !engine.scanning || !engine.paused) return;
     publicControlResumeTimer = setTimeout(() => {
         publicControlResumeTimer = null;
         if (!publicControlLeases.size) engine.resume();
@@ -146,18 +176,24 @@ function acquirePublicControl(ws, client) {
     if (client?.isAdmin) throw new Error('Public tuner control is only available outside administrator mode.');
     if (!canClientTune(client)) throw new Error('The public tuner is currently locked.');
     if (!engine.scanning) throw new Error('No scan is currently running.');
+    if (highpointScannerActive) throw new Error('Highpoint Scanner currently controls the tuner.');
     cancelPublicControlResume();
     publicControlLeases.add(ws);
     armPublicControlExpiry();
     if (!engine.pause('Tuner in use')) publish(engine.snapshot());
 }
 
-function releasePublicControl(ws) {
+function releasePublicControl(ws, { immediate = false } = {}) {
     if (!publicControlLeases.delete(ws)) return;
     if (publicControlLeases.size) publish(engine.snapshot());
     else {
         cancelPublicControlExpiry();
-        schedulePublicControlResume();
+        if (immediate) {
+            cancelPublicControlResume();
+            if (highpointScannerActive || !engine.resume()) publish(engine.snapshot());
+        } else {
+            schedulePublicControlResume();
+        }
     }
 }
 
@@ -166,11 +202,49 @@ function removeClient(ws) {
     releasePublicControl(ws);
 }
 
-function readTelemetry() {
-    const config = pluginsApi.getServerConfig();
+function scheduleHighpointResume() {
+    cancelHighpointResume();
+    if (highpointScannerActive || !engine.scanning || !engine.paused || engine.pauseReason !== HIGHPOINT_PAUSE_REASON) return;
+    highpointResumeTimer = setTimeout(() => {
+        highpointResumeTimer = null;
+        if (!highpointScannerActive && !publicControlLeases.size && engine.pauseReason === HIGHPOINT_PAUSE_REASON) {
+            engine.resume();
+        }
+    }, HIGHPOINT_RESUME_DELAY_MS);
+}
+
+function handleHighpointScannerMessage(message) {
+    const active = highpointScannerState(message);
+    if (active == null || active === highpointScannerActive) return;
+    highpointScannerActive = active;
+    cancelHighpointResume();
+
+    if (active) {
+        const resumeAfterHighpoint = shouldResumeAfterHighpoint({
+            scanning: engine.scanning,
+            paused: engine.paused,
+            pauseReason: engine.pauseReason,
+            publicControlUsers: publicControlLeases.size
+        });
+        clearPublicControlLeases('Public tuner control ended because Highpoint Scanner was started.');
+        if (resumeAfterHighpoint) engine.pause(HIGHPOINT_PAUSE_REASON, { replaceReason: true });
+        else publish(engine.snapshot());
+        return;
+    }
+
+    publish(engine.snapshot());
+    scheduleHighpointResume();
+}
+
+function requestTelemetry(config) {
     const port = Number(config?.webserver?.webserverPort) || 8080;
     return new Promise((resolve, reject) => {
-        const request = http.get({ hostname: '127.0.0.1', port, path: '/api', timeout: 2500 }, response => {
+        const request = http.get({
+            hostname: '127.0.0.1',
+            port,
+            path: '/api',
+            timeout: TELEMETRY_REQUEST_TIMEOUT_MS
+        }, response => {
             if (response.statusCode !== 200) {
                 response.resume();
                 reject(new Error(`Telemetry API returned ${response.statusCode}.`));
@@ -203,6 +277,19 @@ function readTelemetry() {
     });
 }
 
+async function readTelemetry() {
+    const config = pluginsApi.getServerConfig();
+    try {
+        return await retryAsync(
+            () => requestTelemetry(config),
+            { attempts: TELEMETRY_RETRY_ATTEMPTS, delayMs: TELEMETRY_RETRY_DELAY_MS }
+        );
+    } catch (error) {
+        const detail = String(error?.message || 'Telemetry API request failed').replace(/\.$/, '');
+        throw new Error(`${detail} after ${TELEMETRY_RETRY_ATTEMPTS} attempts.`);
+    }
+}
+
 const engine = new FMScanMonitorEngine({
     sendCommand: command => pluginsApi.sendPrivilegedCommand(command, true),
     readTelemetry,
@@ -223,7 +310,7 @@ async function handleCommand(ws, message, client) {
         return;
     }
     if (value.action === 'release-public-control') {
-        releasePublicControl(ws);
+        releasePublicControl(ws, { immediate: true });
         return;
     }
     if (value.action === 'tune' && !client?.isAdmin) {
@@ -241,10 +328,21 @@ async function handleCommand(ws, message, client) {
     if (!client?.isAdmin) throw new Error('Administrator access is required for scanner controls.');
     switch (value.action) {
         case 'start':
+            if (highpointScannerActive) throw new Error('Stop Highpoint Scanner before starting FM Scan Monitor.');
             engine.start(Boolean(value.continuous), settingsForTuner(value.settings));
             break;
         case 'stop':
             engine.stop();
+            break;
+        case 'pause-admin':
+            if (highpointScannerActive) throw new Error('Highpoint Scanner currently controls the tuner.');
+            clearPublicControlLeases('Public tuner control ended by the administrator.');
+            engine.pause('Administrator tuner control', { replaceReason: true });
+            break;
+        case 'resume-admin':
+            if (highpointScannerActive) throw new Error('Stop Highpoint Scanner before resuming FM Scan Monitor.');
+            clearPublicControlLeases('The administrator resumed FM Scan Monitor.');
+            engine.resume();
             break;
         case 'tune':
             await engine.tune(value.frequency);
@@ -286,6 +384,7 @@ if (!pluginsWss) {
             let message;
             try { message = JSON.parse(raw.toString()); }
             catch (_) { return; }
+            handleHighpointScannerMessage(message);
             if (message?.type !== COMMAND_TYPE) return;
             handleCommand(ws, message, client).catch(error => {
                 logWarn(`[FM Scan Monitor] Command rejected: ${error.message}`);

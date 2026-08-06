@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.9.13
+
+- Add a native `Scan Monitor` shortcut beside the other Webserver plugin icons.
+- Open and smoothly reveal the expanded `Frequency scan list` when a public visitor selects the shortcut.
+- Open the administrator Scan Monitor panel from the same shortcut while signed in.
+- Refine the desktop Frequency-card status spacing and text rendering.
+- Improve the running indicator and public-control countdown legibility on desktop and mobile.
+- Resume immediately after an explicit `Release tuner` action while retaining the reconnect grace period after an unexpected disconnect.
+
+## 0.9.12
+
+- Add a compact, always-visible FM scan status and tuner-handover control inside the existing Webserver `Frequency` card on desktop and mobile.
+- Keep the original frequency-arrow area and surrounding receiver layout unchanged while scanner state, action and public-control countdown update in place.
+- Add administrator pause/resume actions to the new control and move the public `Pause & tune` / `Release tuner` action there.
+- Pause FM Scan Monitor automatically when Highpoint Scanner starts, then resume safely after Highpoint stops.
+- Reject simultaneous scanner starts and preserve manual or visitor pauses during scanner handover.
+
+## 0.9.11
+
+- Stop an active Highpoint Scanner auto-scan before FM Scan Monitor starts a scan.
+- Prevent the two plugins from sending competing frequency commands and skipping the upper FM band.
+- Leave the Highpoint Scanner plugin and the FM-DX Webserver core unchanged.
+
+## 0.9.10
+
+- Wait up to 1.5 seconds for a slower TEF tuner to confirm the requested frequency before evaluating its signal.
+- Poll only when telemetry still reports the previous frequency, preserving the normal scan speed on fast tuners.
+- Prevent one delayed frequency update from making the remainder of the band scan too quickly without logging stations.
+
+## 0.9.9
+
+- Retry the internal telemetry request up to three times when the Webserver event loop is temporarily busy.
+- Keep a single transient `/api` delay from stopping a continuous scan and leaving a permanent error status.
+- Report the attempt count only when all recovery attempts fail.
+
 ## 0.9.8
 
 - Limit simultaneous OpenTopoMap downloads, with a stricter three-request limit on iPhone and iPad.

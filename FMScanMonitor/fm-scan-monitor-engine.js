@@ -14,6 +14,8 @@ const DEFAULTS = Object.freeze({
 });
 
 const RDS_SAMPLE_INTERVAL = 300;
+const TUNER_FREQUENCY_CONFIRM_TIMEOUT = 1500;
+const TUNER_FREQUENCY_CONFIRM_INTERVAL = 100;
 const RDS_MINIMUM_VOTES = 3;
 const RDS_MAX_ACCEPTED_PS_ERROR = 4;
 const ADJACENT_CHANNEL_GAP_DB = 15;
@@ -33,6 +35,22 @@ const COUNTRY_CODE_ALIASES = Object.freeze({
 
 function sleep(milliseconds) {
     return new Promise(resolve => setTimeout(resolve, milliseconds));
+}
+
+async function retryAsync(operation, { attempts = 3, delayMs = 250 } = {}) {
+    if (typeof operation !== 'function') throw new TypeError('A retry operation is required.');
+    const maximumAttempts = Math.max(1, Math.trunc(Number(attempts) || 1));
+    const retryDelay = Math.max(0, Number(delayMs) || 0);
+    let lastError = null;
+    for (let attempt = 1; attempt <= maximumAttempts; attempt += 1) {
+        try {
+            return await operation(attempt);
+        } catch (error) {
+            lastError = error instanceof Error ? error : new Error(String(error));
+            if (attempt < maximumAttempts && retryDelay > 0) await sleep(retryDelay);
+        }
+    }
+    throw lastError;
 }
 
 function normalizePi(value) {
@@ -86,6 +104,27 @@ function publicTuneAccessMode({
     if (!paused) return '';
     if (ownsPublicControl) return 'owned-pause';
     return Math.max(0, Number(publicControlUsers) || 0) === 0 ? 'administrator-pause' : '';
+}
+
+function highpointScannerState(message) {
+    if (!message || message.type !== 'Scanner' || !message.value || typeof message.value !== 'object') return null;
+    const status = String(message.value.status ?? '').trim().toLowerCase();
+    if (!['broadcast', 'command', 'send'].includes(status)) return null;
+    const scan = String(message.value.Scan ?? '').trim().toLowerCase();
+    if (scan === 'on') return true;
+    if (scan === 'off') return false;
+    return null;
+}
+
+function shouldResumeAfterHighpoint({
+    scanning = false,
+    paused = false,
+    pauseReason = '',
+    publicControlUsers = 0
+} = {}) {
+    if (!scanning) return false;
+    if (!paused) return true;
+    return Math.max(0, Number(publicControlUsers) || 0) > 0 || pauseReason === 'Tuner in use';
 }
 
 function destinationPoint(latitude, longitude, distanceKm, azimuthDeg) {
@@ -335,8 +374,9 @@ class FMScanMonitorEngine {
         return true;
     }
 
-    pause(reason = 'Tuner in use') {
-        if (!this.scanning || this.paused) return false;
+    pause(reason = 'Tuner in use', { replaceReason = false } = {}) {
+        if (!this.scanning) return false;
+        if (this.paused && !replaceReason) return false;
         this.paused = true;
         this.pauseReason = String(reason || 'Tuner in use');
         this.frequency = null;
@@ -459,14 +499,15 @@ class FMScanMonitorEngine {
         this.frequency = frequency;
         this.status = this.continuous ? 'Continuous scan' : 'Single scan';
         this.publish();
+        const confirmationDeadline = Date.now() + Math.max(cfg.tuningDelay, TUNER_FREQUENCY_CONFIRM_TIMEOUT);
         const sent = await this.sendCommand(`T${Math.round(frequency * 1000)}`);
         if (!sent) throw new Error('Receiver connection is not ready.');
         const tuningWait = await this.sleepInterruptible(cfg.tuningDelay);
         if (tuningWait !== 'complete') return tuningWait;
-        const initialSample = normalizeTelemetry(await this.readTelemetry());
-        if (this.stopRequested) return 'stopped';
-        if (this.paused) return 'paused';
-        if (!this.matchesFrequency(initialSample, frequency, cfg.step)) return 'complete';
+        const confirmation = await this.waitForTunedSample(frequency, cfg.step, confirmationDeadline);
+        if (confirmation.outcome !== 'complete') return confirmation.outcome;
+        const initialSample = confirmation.sample;
+        if (!initialSample) return 'complete';
         if (!Number.isFinite(initialSample.signal) || initialSample.signal < cfg.signalThreshold) return 'complete';
 
         this.status = `Station detected - waiting ${(cfg.rdsTimeout / 1000).toFixed(1)} s for data`;
@@ -485,6 +526,27 @@ class FMScanMonitorEngine {
         if (this.paused) return 'paused';
         this.addResult(consolidateTelemetrySamples(samples));
         return 'complete';
+    }
+
+    async waitForTunedSample(frequency, step, deadline) {
+        while (!this.stopRequested && !this.paused) {
+            const sample = normalizeTelemetry(await this.readTelemetry());
+            if (this.stopRequested) return { outcome: 'stopped', sample: null };
+            if (this.paused) return { outcome: 'paused', sample: null };
+            if (this.matchesFrequency(sample, frequency, step)) {
+                return { outcome: 'complete', sample };
+            }
+
+            const remaining = deadline - Date.now();
+            if (remaining <= 0) return { outcome: 'complete', sample: null };
+            const confirmationWait = await this.sleepInterruptible(
+                Math.min(TUNER_FREQUENCY_CONFIRM_INTERVAL, remaining)
+            );
+            if (confirmationWait !== 'complete') {
+                return { outcome: confirmationWait, sample: null };
+            }
+        }
+        return { outcome: this.stopRequested ? 'stopped' : 'paused', sample: null };
     }
 
     matchesFrequency(sample, frequency, step) {
@@ -587,6 +649,9 @@ module.exports = {
     normalizeTelemetry,
     normalizeTransmitterCountry,
     parsePsErrors,
+    highpointScannerState,
     publicTuneAccessMode,
-    sanitizeSettings
+    retryAsync,
+    sanitizeSettings,
+    shouldResumeAfterHighpoint
 };

@@ -2,6 +2,7 @@
     'use strict';
 
     const PLUGIN_ID = 'fsm';
+    const HEADER_SHORTCUT_ID = `${PLUGIN_ID}-header-shortcut`;
     const ADJACENT_SPILLOVER_GAP_DB = 15;
     const SETTINGS_KEY = 'fmScanMonitor.settings.v1';
     const HIDDEN_KEY = 'fmScanMonitor.hidden.v1';
@@ -42,6 +43,7 @@
         results: new Map(),
         scanning: false,
         paused: false,
+        pauseReason: null,
         continuous: false,
         cycles: 0,
         frequency: null,
@@ -53,6 +55,7 @@
         canUsePublicTuner: false,
         publicControlDeadline: null,
         publicControlUnlimited: false,
+        highpointScannerActive: false,
         minimumDistanceKm: Math.max(0, Number(localStorage.getItem(DISTANCE_FILTER_KEY)) || 0)
     };
 
@@ -251,7 +254,7 @@
         const link = document.createElement('link');
         link.id = `${PLUGIN_ID}-styles`;
         link.rel = 'stylesheet';
-        link.href = 'js/plugins/FMScanMonitor/fm-scan-monitor.css?v=0.9.8';
+        link.href = 'js/plugins/FMScanMonitor/fm-scan-monitor.css?v=0.9.13-7';
         document.head.appendChild(link);
     }
 
@@ -259,6 +262,77 @@
         const receiverPanel = document.querySelector('.wrapper-outer.main-content');
         if (receiverPanel) receiverPanel.insertAdjacentElement('afterend', root);
         else document.body.appendChild(root);
+    }
+
+    function revealScanMonitor() {
+        const publicList = document.getElementById(`${PLUGIN_ID}-public-list`);
+        const scrollBehavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+        if (publicList) {
+            publicList.open = true;
+            window.requestAnimationFrame(() => publicList.scrollIntoView({ behavior: scrollBehavior, block: 'start' }));
+            return;
+        }
+
+        const launcher = document.getElementById(`${PLUGIN_ID}-launcher`);
+        if (!launcher) return;
+        launcher.scrollIntoView({ behavior: scrollBehavior, block: 'center' });
+        launcher.click();
+    }
+
+    function ensureHeaderShortcut(attempt = 0) {
+        if (document.getElementById(HEADER_SHORTCUT_ID)) return;
+        if (typeof addIconToPluginPanel !== 'function' || !document.querySelector('.scrollable-container')) {
+            if (attempt < 200) window.setTimeout(() => ensureHeaderShortcut(attempt + 1), 50);
+            return;
+        }
+        addIconToPluginPanel(
+            HEADER_SHORTCUT_ID,
+            'Scan Monitor',
+            'solid',
+            'tower-broadcast',
+            'Open FM Scan Monitor'
+        );
+        const shortcut = document.getElementById(HEADER_SHORTCUT_ID);
+        if (!shortcut) return;
+        shortcut.classList.add('fsm-header-shortcut');
+        shortcut.setAttribute('aria-label', 'Open FM Scan Monitor');
+        shortcut.addEventListener('click', revealScanMonitor);
+    }
+
+    function ensureTunerStatusControl() {
+        const existing = document.getElementById(`${PLUGIN_ID}-tuner-status`);
+        if (existing) return existing;
+        const frequencyPanel = document.getElementById('freq-container');
+        if (!frequencyPanel) return null;
+        frequencyPanel.classList.add('fsm-frequency-host');
+        const control = document.createElement('div');
+        control.id = `${PLUGIN_ID}-tuner-status`;
+        control.className = 'fsm-tuner-status is-idle';
+        control.setAttribute('role', 'group');
+        control.setAttribute('aria-label', 'FM Scan Monitor tuner control');
+        control.innerHTML = `
+            <span class="fsm-tuner-status-brand">FM SCAN</span>
+            <span class="fsm-tuner-status-dot" aria-hidden="true"></span>
+            <span class="fsm-tuner-status-text">Scan idle</span>
+            <output class="fsm-public-countdown" aria-label="Public tuner time remaining">10:00</output>
+            <button type="button" hidden><span>Pause &amp; tune</span></button>`;
+        control.querySelector('button').addEventListener('click', handleTunerStatusAction);
+        frequencyPanel.appendChild(control);
+        document.querySelector(`#${PLUGIN_ID}-root .fsm-public-control-group`)?.classList.add('fsm-toolbar-control-hidden');
+        return control;
+    }
+
+    function handleTunerStatusAction(event) {
+        event.preventDefault();
+        event.stopPropagation();
+        const action = event.currentTarget.dataset.action || '';
+        if (action === 'public-control') {
+            togglePublicControl();
+        } else if (action === 'pause-admin') {
+            sendCommand('pause-admin');
+        } else if (action === 'resume-admin') {
+            sendCommand('resume-admin');
+        }
     }
 
     function buildInterface() {
@@ -320,12 +394,12 @@
             return;
         }
         root.innerHTML = `
-            <button id="${PLUGIN_ID}-launcher" class="fsm-launcher" type="button" aria-label="Open FM Scan Monitor" title="FM Scan Monitor by Aurel v0.9.8">
+            <button id="${PLUGIN_ID}-launcher" class="fsm-launcher" type="button" aria-label="Open FM Scan Monitor" title="FM Scan Monitor by Aurel v0.9.13">
                 <i class="fa-solid fa-tower-broadcast" aria-hidden="true"></i><span>Scan</span>
             </button>
             <section id="${PLUGIN_ID}-panel" class="fsm-panel" aria-hidden="true" aria-label="FM Scan Monitor">
                 <header class="fsm-header">
-                    <div><strong>FM Scan Monitor</strong><small>by Aurel · v0.9.8 · ${admin ? 'Persistent administrator scanner' : 'Live scan results and tuner control'}</small></div>
+                    <div><strong>FM Scan Monitor</strong><small>by Aurel · v0.9.13 · ${admin ? 'Persistent administrator scanner' : 'Live scan results and tuner control'}</small></div>
                     <div class="fsm-header-actions">
                         <button id="${PLUGIN_ID}-settings-open" type="button" aria-label="Settings" ${admin ? '' : 'hidden'}><i class="fa-solid fa-gear"></i></button>
                         <button id="${PLUGIN_ID}-close" type="button" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
@@ -500,6 +574,7 @@
         if (!snapshot || typeof snapshot !== 'object') return;
         state.scanning = Boolean(snapshot.scanning);
         state.paused = Boolean(snapshot.paused);
+        state.pauseReason = snapshot.pauseReason ? String(snapshot.pauseReason) : null;
         state.continuous = Boolean(snapshot.continuous);
         state.cycles = Number(snapshot.cycles) || 0;
         const snapshotFrequency = Number(snapshot.frequency);
@@ -514,6 +589,7 @@
             ? Date.now() + Math.max(0, publicControlRemainingMs)
             : null;
         state.publicControlUnlimited = Boolean(snapshot.publicControlUnlimited);
+        state.highpointScannerActive = Boolean(snapshot.highpointScannerActive);
         if (!state.scanning) {
             setPublicControlRequested(false);
             publicControlRestoreAttempted = false;
@@ -557,8 +633,27 @@
         return true;
     }
 
+    function stopCompetingScanner() {
+        if (!backendSocket || backendSocket.readyState !== WebSocket.OPEN) return false;
+        backendSocket.send(JSON.stringify({
+            type: 'Scanner',
+            value: {
+                status: 'command',
+                Scan: 'off',
+                Search: '',
+                Sensitivity: '',
+                ScannerMode: '',
+                ScanHoldTime: ''
+            },
+            source: 'FM Scan Monitor',
+            target: '127.0.0.1'
+        }));
+        return true;
+    }
+
     function startScan(continuous) {
         if (state.scanning || !isAdmin()) return;
+        stopCompetingScanner();
         sendCommand('start', { continuous, settings: engineSettings() });
     }
 
@@ -636,7 +731,7 @@
     }
 
     function updatePublicControlCountdown() {
-        const outputs = document.querySelectorAll(`#${PLUGIN_ID}-root .fsm-public-countdown`);
+        const outputs = document.querySelectorAll(`#${PLUGIN_ID}-root .fsm-public-countdown, #${PLUGIN_ID}-tuner-status .fsm-public-countdown`);
         if (!outputs.length) return;
         const active = state.scanning && state.paused && state.publicControlUsers > 0;
         let text = '10:00';
@@ -657,6 +752,67 @@
             output.setAttribute('aria-label', title);
             output.classList.toggle('is-visible', active);
         });
+    }
+
+    function updateTunerStatusControl() {
+        const control = ensureTunerStatusControl();
+        if (!control) return;
+        const statusText = control.querySelector('.fsm-tuner-status-text');
+        const button = control.querySelector('button');
+        const buttonText = button.querySelector('span');
+        let mode = 'idle';
+        let text = 'Scan idle';
+        let action = '';
+        let actionText = '';
+        let title = '';
+
+        if (!state.backendReady) {
+            mode = 'connecting';
+            text = 'Scanner reconnecting';
+        } else if (state.highpointScannerActive || state.pauseReason === 'Highpoint Scanner active') {
+            mode = 'highpoint';
+            text = 'Highpoint Scanner active';
+        } else if (state.scanning && !state.paused) {
+            mode = 'running';
+            text = 'Scan running';
+            if (isAdmin()) {
+                action = 'pause-admin';
+                actionText = 'Pause & tune';
+                title = 'Pause FM Scan Monitor and use the tuner';
+            } else if (state.canUsePublicTuner) {
+                action = 'public-control';
+                actionText = 'Pause & tune';
+                title = 'Pause the scan and use the tuner';
+            }
+        } else if (state.scanning && state.paused) {
+            mode = 'paused';
+            text = state.publicControlUsers > 0 ? 'Tuner in use' : 'Scan paused';
+            if (isAdmin()) {
+                action = 'resume-admin';
+                actionText = 'Resume scan';
+                title = 'Release the tuner and resume FM Scan Monitor';
+            } else if (state.hasPublicControl) {
+                action = 'public-control';
+                actionText = 'Release tuner';
+                title = 'Release the tuner and resume the scan automatically';
+            } else if (state.canUsePublicTuner) {
+                action = 'public-control';
+                actionText = state.publicControlUsers > 0 ? 'Take control' : 'Keep paused';
+                title = 'Take control of the tuner';
+            }
+        } else if (/^Error:/i.test(state.status)) {
+            mode = 'error';
+            text = 'Scan error';
+        }
+
+        control.className = `fsm-tuner-status is-${mode}`;
+        statusText.textContent = text;
+        control.title = state.pauseReason || state.status || text;
+        button.hidden = !action;
+        button.dataset.action = action;
+        button.title = title;
+        button.setAttribute('aria-label', title || actionText || text);
+        buttonText.textContent = actionText;
     }
 
     function ensureAudioPlayback() {
@@ -914,6 +1070,7 @@
         if (continuous) continuous.disabled = state.scanning || !state.backendReady;
         if (stop) stop.disabled = !state.scanning || !state.backendReady;
         updatePublicControlButton();
+        updateTunerStatusControl();
         updatePublicControlCountdown();
         syncTunerControlsLock();
     }
@@ -1627,7 +1784,7 @@
                 title: 'FM Scan Monitor - Detailed FM reception report',
                 subject: 'Received FM stations and transmitters',
                 author: 'Aurel',
-                creator: 'FM Scan Monitor by Aurel 0.9.8'
+                creator: 'FM Scan Monitor by Aurel 0.9.13'
             });
             documentPdf.setFont('helvetica', 'bold');
             documentPdf.setFontSize(20);
@@ -1735,7 +1892,7 @@
                 documentPdf.setFont('helvetica', 'normal');
                 documentPdf.setFontSize(7);
                 documentPdf.setTextColor(103, 114, 129);
-                documentPdf.text('FM Scan Monitor by Aurel 0.9.8 - Report generated locally', 12, 207);
+                documentPdf.text('FM Scan Monitor by Aurel 0.9.13 - Report generated locally', 12, 207);
                 documentPdf.text(`${page} / ${pageCount}`, 285, 207, { align: 'right' });
             }
             const pdfBlob = documentPdf.output('blob');
@@ -1782,6 +1939,8 @@
         if (document.getElementById(`${PLUGIN_ID}-root`)) return;
         injectAssets();
         buildInterface();
+        ensureHeaderShortcut();
+        ensureTunerStatusControl();
         bindInterface();
         observeTunerControls();
         window.addEventListener('keydown', blockTunerShortcutsDuringScan, true);

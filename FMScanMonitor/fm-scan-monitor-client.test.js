@@ -1,0 +1,64 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const test = require('node:test');
+
+const clientSource = fs.readFileSync(path.join(__dirname, 'fm-scan-monitor.js'), 'utf8');
+const serverSource = fs.readFileSync(path.join(__dirname, 'fm-scan-monitor_server.js'), 'utf8');
+
+test('stops the Highpoint Scanner before starting FM Scan Monitor', () => {
+    const startFunction = clientSource.indexOf('function startScan(continuous)');
+    const stopCall = clientSource.indexOf('stopCompetingScanner();', startFunction);
+    const startCall = clientSource.indexOf("sendCommand('start'", startFunction);
+
+    assert.notEqual(startFunction, -1);
+    assert.ok(stopCall > startFunction);
+    assert.ok(startCall > stopCall);
+});
+
+test('uses the legacy Scanner stop protocol without changing the Scanner plugin', () => {
+    const stopFunction = clientSource.indexOf('function stopCompetingScanner()');
+    const startFunction = clientSource.indexOf('function startScan(continuous)', stopFunction);
+    const implementation = clientSource.slice(stopFunction, startFunction);
+
+    assert.match(implementation, /type:\s*'Scanner'/);
+    assert.match(implementation, /status:\s*'command'/);
+    assert.match(implementation, /Scan:\s*'off'/);
+    assert.match(implementation, /source:\s*'FM Scan Monitor'/);
+});
+
+test('mounts the scan status inside the existing Frequency card instead of the tuning arrows', () => {
+    const statusFunction = clientSource.indexOf('function ensureTunerStatusControl()');
+    const actionFunction = clientSource.indexOf('function handleTunerStatusAction', statusFunction);
+    const implementation = clientSource.slice(statusFunction, actionFunction);
+
+    assert.notEqual(statusFunction, -1);
+    assert.match(implementation, /getElementById\('freq-container'\)/);
+    assert.match(implementation, /frequencyPanel\.appendChild\(control\)/);
+    assert.doesNotMatch(implementation, /tune-buttons/);
+});
+
+test('provides Frequency-card actions for public and administrator tuner handover', () => {
+    assert.match(clientSource, /action = 'public-control'/);
+    assert.match(clientSource, /action = 'pause-admin'/);
+    assert.match(clientSource, /action = 'resume-admin'/);
+    assert.match(clientSource, /text = 'Highpoint Scanner active'/);
+});
+
+test('adds a Webserver header shortcut that opens and reveals Scan Monitor', () => {
+    assert.match(clientSource, /addIconToPluginPanel\(/);
+    assert.match(clientSource, /'Scan Monitor'/);
+    assert.match(clientSource, /'tower-broadcast'/);
+    assert.match(clientSource, /publicList\.open = true/);
+    assert.match(clientSource, /publicList\.scrollIntoView/);
+    assert.match(clientSource, /launcher\.click\(\)/);
+});
+
+test('resumes immediately after an explicit tuner release while retaining disconnect grace', () => {
+    assert.match(serverSource, /releasePublicControl\(ws, \{ immediate: true \}\)/);
+    assert.match(serverSource, /function releasePublicControl\(ws, \{ immediate = false \} = \{\}\)/);
+    assert.match(serverSource, /if \(immediate\)[\s\S]*engine\.resume\(\)/);
+    assert.match(serverSource, /function removeClient\(ws\)[\s\S]*releasePublicControl\(ws\)/);
+});
