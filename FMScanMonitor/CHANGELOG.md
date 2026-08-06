@@ -6,6 +6,8 @@
 - Open and smoothly reveal the expanded `Frequency scan list` when a public visitor selects the shortcut.
 - Open the administrator Scan Monitor panel from the same shortcut while signed in.
 - Refine the desktop Frequency-card status spacing and text rendering.
+- Improve the running indicator and public-control countdown legibility on desktop and mobile.
+- Resume immediately after an explicit `Release tuner` action while retaining the reconnect grace period after an unexpected disconnect.
 
 ## 0.9.12
 

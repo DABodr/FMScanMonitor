@@ -183,12 +183,17 @@ function acquirePublicControl(ws, client) {
     if (!engine.pause('Tuner in use')) publish(engine.snapshot());
 }
 
-function releasePublicControl(ws) {
+function releasePublicControl(ws, { immediate = false } = {}) {
     if (!publicControlLeases.delete(ws)) return;
     if (publicControlLeases.size) publish(engine.snapshot());
     else {
         cancelPublicControlExpiry();
-        schedulePublicControlResume();
+        if (immediate) {
+            cancelPublicControlResume();
+            if (highpointScannerActive || !engine.resume()) publish(engine.snapshot());
+        } else {
+            schedulePublicControlResume();
+        }
     }
 }
 
@@ -305,7 +310,7 @@ async function handleCommand(ws, message, client) {
         return;
     }
     if (value.action === 'release-public-control') {
-        releasePublicControl(ws);
+        releasePublicControl(ws, { immediate: true });
         return;
     }
     if (value.action === 'tune' && !client?.isAdmin) {

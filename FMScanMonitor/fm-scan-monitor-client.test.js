@@ -6,6 +6,7 @@ const path = require('path');
 const test = require('node:test');
 
 const clientSource = fs.readFileSync(path.join(__dirname, 'fm-scan-monitor.js'), 'utf8');
+const serverSource = fs.readFileSync(path.join(__dirname, 'fm-scan-monitor_server.js'), 'utf8');
 
 test('stops the Highpoint Scanner before starting FM Scan Monitor', () => {
     const startFunction = clientSource.indexOf('function startScan(continuous)');
@@ -53,4 +54,11 @@ test('adds a Webserver header shortcut that opens and reveals Scan Monitor', () 
     assert.match(clientSource, /publicList\.open = true/);
     assert.match(clientSource, /publicList\.scrollIntoView/);
     assert.match(clientSource, /launcher\.click\(\)/);
+});
+
+test('resumes immediately after an explicit tuner release while retaining disconnect grace', () => {
+    assert.match(serverSource, /releasePublicControl\(ws, \{ immediate: true \}\)/);
+    assert.match(serverSource, /function releasePublicControl\(ws, \{ immediate = false \} = \{\}\)/);
+    assert.match(serverSource, /if \(immediate\)[\s\S]*engine\.resume\(\)/);
+    assert.match(serverSource, /function removeClient\(ws\)[\s\S]*releasePublicControl\(ws\)/);
 });
