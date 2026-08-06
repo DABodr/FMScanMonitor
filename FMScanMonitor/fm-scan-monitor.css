@@ -8,13 +8,13 @@ body.modal-open #fsm-root { display: none !important; }
 button.fsm-tuner-locked { opacity: .35; cursor: not-allowed; filter: grayscale(1); }
 #freq-container.fsm-frequency-host { position: relative; box-sizing: border-box; }
 #freq-container.fsm-frequency-host #data-frequency { position: relative; top: -16px; display: block; }
-.fsm-tuner-status { position: absolute; z-index: 3; right: 8px; bottom: -1px; left: 8px; display: flex; align-items: center; justify-content: center; gap: 7px; height: 31px; min-width: 0; padding: 0 7px; border: 1px solid #ffffff24; border-radius: 8px; background: rgba(39, 42, 49, .94); color: var(--color-text, #eee); box-shadow: 0 1px 4px #0005; font-family: inherit; font-size: 14px; line-height: 1; white-space: nowrap; overflow: hidden; }
-.fsm-tuner-status-brand { flex: 0 0 auto; color: var(--color-3, #5cc8f3); font-size: 9px; font-weight: 800; letter-spacing: .07em; }
+.fsm-tuner-status { position: absolute; z-index: 3; right: 8px; bottom: -1px; left: 8px; display: flex; align-items: center; justify-content: center; gap: 7px; height: 31px; min-width: 0; padding: 0 7px; border: 1px solid #ffffff24; border-radius: 8px; background: var(--color-1, rgb(39, 42, 49)); color: var(--color-text, #fff); box-shadow: none; font-family: 'Titillium Web', sans-serif; font-size: 14px; font-style: normal; font-synthesis: none; line-height: 1; text-rendering: auto; -webkit-font-smoothing: auto; white-space: nowrap; overflow: hidden; }
+.fsm-tuner-status-brand { flex: 0 0 auto; color: var(--color-3, #5cc8f3); font-size: 9px; font-weight: 700; letter-spacing: .06em; }
 .fsm-tuner-status-dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: #88919d; box-shadow: 0 0 7px currentColor; }
-.fsm-tuner-status-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
-.fsm-tuner-status button { flex: 0 0 auto; width: auto !important; height: 25px !important; min-height: 25px !important; margin: 0 !important; padding: 0 9px !important; border: 1px solid #ff9ca2 !important; border-radius: 6px !important; background: #b93838 !important; color: #fff !important; font: inherit; font-weight: 700; cursor: pointer; }
+.fsm-tuner-status-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; letter-spacing: 0; }
+.fsm-tuner-status button { flex: 0 0 auto; width: auto !important; height: 25px !important; min-height: 25px !important; margin: 0 !important; padding: 0 9px !important; border: 1px solid #ff9ca2 !important; border-radius: 6px !important; background: #b93838 !important; color: #fff !important; font: inherit; font-weight: 600; cursor: pointer; }
 .fsm-tuner-status button[hidden] { display: none !important; }
-.fsm-tuner-status .fsm-public-countdown { display: none; visibility: visible; min-width: 34px; color: #ff6872; font-size: 11px; opacity: 1; }
+.fsm-tuner-status .fsm-public-countdown { display: none; visibility: visible; min-width: 34px; color: #ff6872; font-size: 11px; font-weight: 700; opacity: 1; }
 .fsm-tuner-status .fsm-public-countdown.is-visible { display: inline; }
 .fsm-tuner-status.is-running .fsm-tuner-status-dot { color: #22c55e; background: #22c55e; animation: fsm-running-sparkle 1.35s ease-in-out infinite; }
 .fsm-tuner-status.is-paused .fsm-tuner-status-dot { color: #ef4444; background: #ef4444; }
