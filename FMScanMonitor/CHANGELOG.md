@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.11
+
+- Stop an active Highpoint Scanner auto-scan before FM Scan Monitor starts a scan.
+- Prevent the two plugins from sending competing frequency commands and skipping the upper FM band.
+- Leave the Highpoint Scanner plugin and the FM-DX Webserver core unchanged.
+
 ## 0.9.10
 
 - Wait up to 1.5 seconds for a slower TEF tuner to confirm the requested frequency before evaluating its signal.
