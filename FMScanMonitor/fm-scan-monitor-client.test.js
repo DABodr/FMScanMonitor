@@ -45,3 +45,12 @@ test('provides Frequency-card actions for public and administrator tuner handove
     assert.match(clientSource, /action = 'resume-admin'/);
     assert.match(clientSource, /text = 'Highpoint Scanner active'/);
 });
+
+test('adds a Webserver header shortcut that opens and reveals Scan Monitor', () => {
+    assert.match(clientSource, /addIconToPluginPanel\(/);
+    assert.match(clientSource, /'Scan Monitor'/);
+    assert.match(clientSource, /'tower-broadcast'/);
+    assert.match(clientSource, /publicList\.open = true/);
+    assert.match(clientSource, /publicList\.scrollIntoView/);
+    assert.match(clientSource, /launcher\.click\(\)/);
+});

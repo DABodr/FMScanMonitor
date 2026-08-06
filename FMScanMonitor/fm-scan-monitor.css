@@ -23,6 +23,7 @@ button.fsm-tuner-locked { opacity: .35; cursor: not-allowed; filter: grayscale(1
 .fsm-tuner-status.is-error .fsm-tuner-status-dot { color: #ef4444; background: #ef4444; }
 .fsm-tuner-status.is-connecting .fsm-tuner-status-dot { animation: fsm-status-pulse 1s ease-in-out infinite; }
 .fsm-toolbar-control-hidden { display: none !important; }
+.fsm-header-shortcut span { display: inline-block; line-height: 1; white-space: nowrap; }
 @keyframes fsm-status-pulse { 50% { opacity: .3; } }
 .fsm-backdrop { position: fixed; inset: 0; z-index: 9991; background: #0009; backdrop-filter: blur(2px); }
 .fsm-panel { position: fixed; z-index: 9992; top: 0; right: 0; width: min(520px, 100vw); height: 100dvh; transform: translateX(105%); transition: transform .2s ease; background: var(--color-main, #202228); color: var(--color-text, #eee); box-shadow: -12px 0 36px #0009; overflow: hidden; }

@@ -2,7 +2,7 @@
 
 ## Administrator workflow
 
-After signing in, the **Scan** launcher appears in normal page flow below the receiver controls. Open it to configure and start the scanner.
+After signing in, the **Scan** launcher appears in normal page flow below the receiver controls. Open it to configure and start the scanner. On desktop, the **Scan Monitor** shortcut beside the other plugin icons takes you directly to it and opens the panel.
 
 ### Settings
 
@@ -48,7 +48,7 @@ On iPhone and iPad, use **Share / save as PDF** in the report preview when you w
 
 ## Public visitor workflow
 
-A visitor does not see the administrator Scan launcher. The visitor can expand **Frequency scan list** and follow received stations live.
+A visitor does not see the administrator Scan launcher. The visitor can expand **Frequency scan list** and follow received stations live. On desktop, selecting **Scan Monitor** beside the other plugin icons automatically opens that list and scrolls to it.
 
 ### Taking temporary tuner control
 

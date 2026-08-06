@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.13
+
+- Add a native `Scan Monitor` shortcut beside the other Webserver plugin icons.
+- Open and smoothly reveal the expanded `Frequency scan list` when a public visitor selects the shortcut.
+- Open the administrator Scan Monitor panel from the same shortcut while signed in.
+- Refine the desktop Frequency-card status spacing and text rendering.
+
 ## 0.9.12
 
 - Add a compact, always-visible FM scan status and tuner-handover control inside the existing Webserver `Frequency` card on desktop and mobile.
