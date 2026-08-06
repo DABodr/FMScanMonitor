@@ -8,7 +8,7 @@ body.modal-open #fsm-root { display: none !important; }
 button.fsm-tuner-locked { opacity: .35; cursor: not-allowed; filter: grayscale(1); }
 #freq-container.fsm-frequency-host { position: relative; box-sizing: border-box; }
 #freq-container.fsm-frequency-host #data-frequency { position: relative; top: -16px; display: block; }
-.fsm-tuner-status { position: absolute; z-index: 3; right: 8px; bottom: 3px; left: 8px; display: flex; align-items: center; justify-content: center; gap: 7px; height: 27px; min-width: 0; padding: 0 7px; border: 1px solid #ffffff24; border-radius: 8px; background: rgba(39, 42, 49, .94); color: var(--color-text, #eee); box-shadow: 0 1px 4px #0005; font-family: inherit; font-size: 12px; line-height: 1; white-space: nowrap; overflow: hidden; }
+.fsm-tuner-status { position: absolute; z-index: 3; right: 8px; bottom: 3px; left: 8px; display: flex; align-items: center; justify-content: center; gap: 7px; height: 27px; min-width: 0; padding: 0 7px; border: 1px solid #ffffff24; border-radius: 8px; background: rgba(39, 42, 49, .94); color: var(--color-text, #eee); box-shadow: 0 1px 4px #0005; font-family: inherit; font-size: 13px; line-height: 1; white-space: nowrap; overflow: hidden; }
 .fsm-tuner-status-brand { flex: 0 0 auto; color: var(--color-3, #5cc8f3); font-size: 9px; font-weight: 800; letter-spacing: .07em; }
 .fsm-tuner-status-dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: #88919d; box-shadow: 0 0 7px currentColor; }
 .fsm-tuner-status-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }

@@ -253,7 +253,7 @@
         const link = document.createElement('link');
         link.id = `${PLUGIN_ID}-styles`;
         link.rel = 'stylesheet';
-        link.href = 'js/plugins/FMScanMonitor/fm-scan-monitor.css?v=0.9.12-2';
+        link.href = 'js/plugins/FMScanMonitor/fm-scan-monitor.css?v=0.9.12-3';
         document.head.appendChild(link);
     }
 
