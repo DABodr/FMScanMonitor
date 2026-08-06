@@ -16,7 +16,7 @@ button.fsm-tuner-locked { opacity: .35; cursor: not-allowed; filter: grayscale(1
 .fsm-tuner-status button[hidden] { display: none !important; }
 .fsm-tuner-status .fsm-public-countdown { display: none; visibility: visible; min-width: 32px; color: #ff6872; font-size: 10px; opacity: 1; }
 .fsm-tuner-status .fsm-public-countdown.is-visible { display: inline; }
-.fsm-tuner-status.is-running .fsm-tuner-status-dot { color: #22c55e; background: #22c55e; }
+.fsm-tuner-status.is-running .fsm-tuner-status-dot { color: #22c55e; background: #22c55e; animation: fsm-running-sparkle 1.35s ease-in-out infinite; }
 .fsm-tuner-status.is-paused .fsm-tuner-status-dot { color: #ef4444; background: #ef4444; }
 .fsm-tuner-status.is-paused button { border-color: #79d6a7 !important; background: #277554 !important; }
 .fsm-tuner-status.is-highpoint .fsm-tuner-status-dot { color: #f59e0b; background: #f59e0b; }
@@ -25,6 +25,7 @@ button.fsm-tuner-locked { opacity: .35; cursor: not-allowed; filter: grayscale(1
 .fsm-toolbar-control-hidden { display: none !important; }
 .fsm-header-shortcut span { display: inline-block; line-height: 1; white-space: nowrap; }
 @keyframes fsm-status-pulse { 50% { opacity: .3; } }
+@keyframes fsm-running-sparkle { 0%, 100% { opacity: .7; transform: scale(.85); box-shadow: 0 0 4px currentColor; } 50% { opacity: 1; transform: scale(1.15); box-shadow: 0 0 11px 3px currentColor; } }
 .fsm-backdrop { position: fixed; inset: 0; z-index: 9991; background: #0009; backdrop-filter: blur(2px); }
 .fsm-panel { position: fixed; z-index: 9992; top: 0; right: 0; width: min(520px, 100vw); height: 100dvh; transform: translateX(105%); transition: transform .2s ease; background: var(--color-main, #202228); color: var(--color-text, #eee); box-shadow: -12px 0 36px #0009; overflow: hidden; }
 .fsm-panel.is-open { transform: translateX(0); }
@@ -68,4 +69,4 @@ button.fsm-tuner-locked { opacity: .35; cursor: not-allowed; filter: grayscale(1
 @media (max-width: 430px) { .fsm-tuner-status-brand { display: none; }.fsm-tuner-status button { padding: 0 6px !important; } }
 @media (max-width: 430px) { #fsm-root { width: 100%; margin: 0; padding: 10px 8px 110px; }.fsm-public-list { width: 100%; }.fsm-public-content { padding: 9px; }.fsm-form-grid { grid-template-columns: 1fr; }.fsm-settings-reset { align-items: stretch; flex-direction: column; }.fsm-settings-reset button { width: 100%; }.fsm-toolbar, #fsm-root[data-access="public"] .fsm-toolbar { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px 44px 44px; gap: 6px; }.fsm-filter-control, .fsm-sort-control, .fsm-distance-control { grid-column: span 2; }.fsm-toolbar button { width: 44px; height: 46px; min-height: 46px; padding: 0; }.fsm-toolbar button i { margin: 0; }.fsm-toolbar-label { display: none; }.fsm-public-control.is-paused-status .fsm-toolbar-label { display: inline; font-size: 8px; line-height: 1.05; white-space: normal; text-transform: uppercase; }.fsm-public-control-group { position: relative; width: 44px; }.fsm-public-control-group .fsm-public-countdown { position: absolute; z-index: 1; top: -7px; right: 0; min-width: 36px; padding: 2px 4px; border: 1px solid #ff5a6477; border-radius: 8px; background: var(--color-main, #202228); font-size: 10px; }.fsm-result { column-gap: 8px; }.fsm-result-actions { gap: 4px; }.fsm-result-actions button { width: 40px; min-height: 40px; padding: 0; }.fsm-result-actions i { margin: 0; }.fsm-action-label { display: none; }.fsm-result-details { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 430px) { #fsm-pdf, #fsm-export, .fsm-public-control { width: 44px; height: 46px; min-height: 46px; } }
-@media (prefers-reduced-motion: reduce) { .fsm-panel, .fsm-result, .fsm-result-details-hint i { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .fsm-panel, .fsm-result, .fsm-result-details-hint i { transition: none; }.fsm-tuner-status.is-running .fsm-tuner-status-dot { animation: none; } }
