@@ -132,6 +132,39 @@ async function waitFor(predicate, timeoutMs = 1500) {
     assert.equal(predicate(), true, 'Timed out waiting for scanner state.');
 }
 
+test('waits for a slower tuner to confirm the requested frequency before measuring signal', async () => {
+    const commands = [];
+    const reportedFrequencies = [105.9, 105.9, 106.0];
+    let telemetryReads = 0;
+    const scanner = new FMScanMonitorEngine({
+        sendCommand: async command => {
+            commands.push(command);
+            return true;
+        },
+        readTelemetry: async () => ({
+            freq: reportedFrequencies[Math.min(telemetryReads++, reportedFrequencies.length - 1)],
+            sig: 55,
+            pi: '',
+            ps: '',
+            rds: false,
+            st: true
+        }),
+        publish: () => {}
+    });
+
+    const outcome = await scanner.scanFrequency(106.0, {
+        step: 0.1,
+        tuningDelay: 100,
+        signalThreshold: 30,
+        rdsTimeout: 0
+    });
+
+    assert.equal(outcome, 'complete');
+    assert.deepEqual(commands, ['T106000']);
+    assert.equal(telemetryReads, 3);
+    assert.equal(scanner.results.get('106.000|-').signal, 55);
+});
+
 test('pauses without ending a continuous scan and retries the interrupted frequency on resume', async () => {
     const commands = [];
     const scanner = new FMScanMonitorEngine({

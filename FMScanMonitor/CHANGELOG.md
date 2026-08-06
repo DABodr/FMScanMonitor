@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.10
+
+- Wait up to 1.5 seconds for a slower TEF tuner to confirm the requested frequency before evaluating its signal.
+- Poll only when telemetry still reports the previous frequency, preserving the normal scan speed on fast tuners.
+- Prevent one delayed frequency update from making the remainder of the band scan too quickly without logging stations.
+
 ## 0.9.9
 
 - Retry the internal telemetry request up to three times when the Webserver event loop is temporarily busy.

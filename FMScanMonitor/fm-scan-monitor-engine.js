@@ -14,6 +14,8 @@ const DEFAULTS = Object.freeze({
 });
 
 const RDS_SAMPLE_INTERVAL = 300;
+const TUNER_FREQUENCY_CONFIRM_TIMEOUT = 1500;
+const TUNER_FREQUENCY_CONFIRM_INTERVAL = 100;
 const RDS_MINIMUM_VOTES = 3;
 const RDS_MAX_ACCEPTED_PS_ERROR = 4;
 const ADJACENT_CHANNEL_GAP_DB = 15;
@@ -475,14 +477,15 @@ class FMScanMonitorEngine {
         this.frequency = frequency;
         this.status = this.continuous ? 'Continuous scan' : 'Single scan';
         this.publish();
+        const confirmationDeadline = Date.now() + Math.max(cfg.tuningDelay, TUNER_FREQUENCY_CONFIRM_TIMEOUT);
         const sent = await this.sendCommand(`T${Math.round(frequency * 1000)}`);
         if (!sent) throw new Error('Receiver connection is not ready.');
         const tuningWait = await this.sleepInterruptible(cfg.tuningDelay);
         if (tuningWait !== 'complete') return tuningWait;
-        const initialSample = normalizeTelemetry(await this.readTelemetry());
-        if (this.stopRequested) return 'stopped';
-        if (this.paused) return 'paused';
-        if (!this.matchesFrequency(initialSample, frequency, cfg.step)) return 'complete';
+        const confirmation = await this.waitForTunedSample(frequency, cfg.step, confirmationDeadline);
+        if (confirmation.outcome !== 'complete') return confirmation.outcome;
+        const initialSample = confirmation.sample;
+        if (!initialSample) return 'complete';
         if (!Number.isFinite(initialSample.signal) || initialSample.signal < cfg.signalThreshold) return 'complete';
 
         this.status = `Station detected - waiting ${(cfg.rdsTimeout / 1000).toFixed(1)} s for data`;
@@ -501,6 +504,27 @@ class FMScanMonitorEngine {
         if (this.paused) return 'paused';
         this.addResult(consolidateTelemetrySamples(samples));
         return 'complete';
+    }
+
+    async waitForTunedSample(frequency, step, deadline) {
+        while (!this.stopRequested && !this.paused) {
+            const sample = normalizeTelemetry(await this.readTelemetry());
+            if (this.stopRequested) return { outcome: 'stopped', sample: null };
+            if (this.paused) return { outcome: 'paused', sample: null };
+            if (this.matchesFrequency(sample, frequency, step)) {
+                return { outcome: 'complete', sample };
+            }
+
+            const remaining = deadline - Date.now();
+            if (remaining <= 0) return { outcome: 'complete', sample: null };
+            const confirmationWait = await this.sleepInterruptible(
+                Math.min(TUNER_FREQUENCY_CONFIRM_INTERVAL, remaining)
+            );
+            if (confirmationWait !== 'complete') {
+                return { outcome: confirmationWait, sample: null };
+            }
+        }
+        return { outcome: this.stopRequested ? 'stopped' : 'paused', sample: null };
     }
 
     matchesFrequency(sample, frequency, step) {
