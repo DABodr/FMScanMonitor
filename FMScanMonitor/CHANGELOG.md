@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.14
+
+- Fix: the server no longer honours a forged Highpoint Scanner `Scan` broadcast from a non-administrator plugin socket, closing a way for an unauthenticated visitor to pause the scan and drop other visitors' tuner control.
+- Fix: a repeated `acquire-public-control` request from a connection that already holds the public tuner lease no longer resets the countdown, so the configured public tuner time limit can no longer be extended indefinitely by the same visitor.
+- Fix: the PDF report button no longer becomes permanently unresponsive after the local jsPDF library fails to load once; a fresh load is retried instead of waiting on a script tag that will never re-fire its events.
+- Fix: CSV export now neutralizes leading `=`, `+`, `-`, `@` characters in exported text fields (transmitter name/site come from the public FMLIST database) to prevent formula injection when the report is opened in a spreadsheet application.
+
 ## 0.9.13
 
 - Add a native `Scan Monitor` shortcut beside the other Webserver plugin icons.

@@ -9,7 +9,7 @@ try {
 
 const pluginConfig = {
     name: 'FM Scan Monitor',
-    version: '0.9.13',
+    version: '0.9.14',
     author: 'Aurel',
     frontEndPath: 'FMScanMonitor/fm-scan-monitor.js'
 };

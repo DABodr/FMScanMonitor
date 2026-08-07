@@ -254,7 +254,7 @@
         const link = document.createElement('link');
         link.id = `${PLUGIN_ID}-styles`;
         link.rel = 'stylesheet';
-        link.href = 'js/plugins/FMScanMonitor/fm-scan-monitor.css?v=0.9.13-7';
+        link.href = 'js/plugins/FMScanMonitor/fm-scan-monitor.css?v=0.9.14-1';
         document.head.appendChild(link);
     }
 
@@ -394,12 +394,12 @@
             return;
         }
         root.innerHTML = `
-            <button id="${PLUGIN_ID}-launcher" class="fsm-launcher" type="button" aria-label="Open FM Scan Monitor" title="FM Scan Monitor by Aurel v0.9.13">
+            <button id="${PLUGIN_ID}-launcher" class="fsm-launcher" type="button" aria-label="Open FM Scan Monitor" title="FM Scan Monitor by Aurel v0.9.14">
                 <i class="fa-solid fa-tower-broadcast" aria-hidden="true"></i><span>Scan</span>
             </button>
             <section id="${PLUGIN_ID}-panel" class="fsm-panel" aria-hidden="true" aria-label="FM Scan Monitor">
                 <header class="fsm-header">
-                    <div><strong>FM Scan Monitor</strong><small>by Aurel · v0.9.13 · ${admin ? 'Persistent administrator scanner' : 'Live scan results and tuner control'}</small></div>
+                    <div><strong>FM Scan Monitor</strong><small>by Aurel · v0.9.14 · ${admin ? 'Persistent administrator scanner' : 'Live scan results and tuner control'}</small></div>
                     <div class="fsm-header-actions">
                         <button id="${PLUGIN_ID}-settings-open" type="button" aria-label="Settings" ${admin ? '' : 'hidden'}><i class="fa-solid fa-gear"></i></button>
                         <button id="${PLUGIN_ID}-close" type="button" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
@@ -1403,8 +1403,6 @@
         if (window.jspdf?.jsPDF) return Promise.resolve(window.jspdf.jsPDF);
         if (pdfLibraryPromise) return pdfLibraryPromise;
         pdfLibraryPromise = new Promise((resolve, reject) => {
-            const existing = document.getElementById(`${PLUGIN_ID}-jspdf`);
-            const script = existing || document.createElement('script');
             const loaded = () => {
                 if (window.jspdf?.jsPDF) resolve(window.jspdf.jsPDF);
                 else {
@@ -1416,15 +1414,23 @@
                 pdfLibraryPromise = null;
                 reject(new Error('The local PDF library could not be loaded.'));
             };
+            let script = document.getElementById(`${PLUGIN_ID}-jspdf`);
+            if (script && !window.jspdf?.jsPDF) {
+                // A previous attempt left a script tag that never finished loading;
+                // its load/error events already fired once and won't fire again.
+                script.remove();
+                script = null;
+            }
+            if (script) {
+                loaded();
+                return;
+            }
+            script = document.createElement('script');
+            script.id = `${PLUGIN_ID}-jspdf`;
             script.addEventListener('load', loaded, { once: true });
             script.addEventListener('error', failed, { once: true });
-            if (!existing) {
-                script.id = `${PLUGIN_ID}-jspdf`;
-                script.src = 'js/plugins/FMScanMonitor/vendor/jspdf.umd.min.js';
-                document.head.appendChild(script);
-            } else if (window.jspdf?.jsPDF) {
-                loaded();
-            }
+            script.src = 'js/plugins/FMScanMonitor/vendor/jspdf.umd.min.js';
+            document.head.appendChild(script);
         });
         return pdfLibraryPromise;
     }
@@ -1784,7 +1790,7 @@
                 title: 'FM Scan Monitor - Detailed FM reception report',
                 subject: 'Received FM stations and transmitters',
                 author: 'Aurel',
-                creator: 'FM Scan Monitor by Aurel 0.9.13'
+                creator: 'FM Scan Monitor by Aurel 0.9.14'
             });
             documentPdf.setFont('helvetica', 'bold');
             documentPdf.setFontSize(20);
@@ -1892,7 +1898,7 @@
                 documentPdf.setFont('helvetica', 'normal');
                 documentPdf.setFontSize(7);
                 documentPdf.setTextColor(103, 114, 129);
-                documentPdf.text('FM Scan Monitor by Aurel 0.9.13 - Report generated locally', 12, 207);
+                documentPdf.text('FM Scan Monitor by Aurel 0.9.14 - Report generated locally', 12, 207);
                 documentPdf.text(`${page} / ${pageCount}`, 285, 207, { align: 'right' });
             }
             const pdfBlob = documentPdf.output('blob');
@@ -1912,7 +1918,9 @@
     }
 
     function csvCell(value) {
-        return `"${String(value ?? '').replace(/"/g, '""')}"`;
+        let text = String(value ?? '');
+        if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+        return `"${text.replace(/"/g, '""')}"`;
     }
 
     function exportCsv() {

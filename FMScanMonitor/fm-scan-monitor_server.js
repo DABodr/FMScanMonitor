@@ -177,6 +177,7 @@ function acquirePublicControl(ws, client) {
     if (!canClientTune(client)) throw new Error('The public tuner is currently locked.');
     if (!engine.scanning) throw new Error('No scan is currently running.');
     if (highpointScannerActive) throw new Error('Highpoint Scanner currently controls the tuner.');
+    if (publicControlLeases.has(ws)) return;
     cancelPublicControlResume();
     publicControlLeases.add(ws);
     armPublicControlExpiry();
@@ -384,7 +385,7 @@ if (!pluginsWss) {
             let message;
             try { message = JSON.parse(raw.toString()); }
             catch (_) { return; }
-            handleHighpointScannerMessage(message);
+            if (client.isAdmin) handleHighpointScannerMessage(message);
             if (message?.type !== COMMAND_TYPE) return;
             handleCommand(ws, message, client).catch(error => {
                 logWarn(`[FM Scan Monitor] Command rejected: ${error.message}`);
