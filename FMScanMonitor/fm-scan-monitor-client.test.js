@@ -7,12 +7,20 @@ const test = require('node:test');
 
 const clientSource = fs.readFileSync(path.join(__dirname, 'fm-scan-monitor.js'), 'utf8');
 const serverSource = fs.readFileSync(path.join(__dirname, 'fm-scan-monitor_server.js'), 'utf8');
+const styleSource = fs.readFileSync(path.join(__dirname, 'fm-scan-monitor.css'), 'utf8');
 
 test('uses 20 dBf and 15 seconds as the interface defaults', () => {
     assert.match(clientSource, /signalThreshold: 20/);
     assert.match(clientSource, /pauseSeconds: 15/);
     assert.match(clientSource, /rdsTimeout: 15000/);
     assert.match(clientSource, /rdsTimeout \/ 1000/);
+});
+
+test('keeps the hidden reset control calibrated on desktop and mobile', () => {
+    assert.match(styleSource, /\.fsm-settings-reset\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) minmax\(160px, auto\)/);
+    assert.match(styleSource, /\.fsm-settings-reset button\s*\{[^}]*width:\s*auto[^}]*min-width:\s*160px/);
+    assert.match(styleSource, /@media \(max-width:\s*430px\)[\s\S]*\.fsm-settings-reset button\s*\{[^}]*width:\s*100%[^}]*min-width:\s*0/);
+    assert.match(styleSource, /\.fsm-dialog form\s*\{[^}]*overflow-x:\s*hidden/);
 });
 
 test('stops the Highpoint Scanner before starting FM Scan Monitor', () => {

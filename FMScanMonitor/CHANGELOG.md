@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.20
+
+- Correct the desktop alignment and width of the hidden-station reset control in Scan settings.
+- Prevent the Webserver's global full-width button style from forcing the reset row outside the dialog and remove the resulting horizontal scrollbar.
+- Retain a stacked full-width reset button on narrow mobile screens.
+
 ## 0.9.19
 
 - Preserve every administrator setting after closing and reopening the panel, whether the scanner is running or stopped.
