@@ -258,7 +258,7 @@
         const link = document.createElement('link');
         link.id = `${PLUGIN_ID}-styles`;
         link.rel = 'stylesheet';
-        link.href = 'js/plugins/FMScanMonitor/fm-scan-monitor.css?v=0.9.15-1';
+        link.href = 'js/plugins/FMScanMonitor/fm-scan-monitor.css?v=0.9.16-1';
         document.head.appendChild(link);
     }
 
@@ -398,12 +398,12 @@
             return;
         }
         root.innerHTML = `
-            <button id="${PLUGIN_ID}-launcher" class="fsm-launcher" type="button" aria-label="Open FM Scan Monitor" title="FM Scan Monitor by Aurel v0.9.15">
+            <button id="${PLUGIN_ID}-launcher" class="fsm-launcher" type="button" aria-label="Open FM Scan Monitor" title="FM Scan Monitor by Aurel v0.9.16">
                 <i class="fa-solid fa-tower-broadcast" aria-hidden="true"></i><span>Scan</span>
             </button>
             <section id="${PLUGIN_ID}-panel" class="fsm-panel" aria-hidden="true" aria-label="FM Scan Monitor">
                 <header class="fsm-header">
-                    <div><strong>FM Scan Monitor</strong><small>by Aurel · v0.9.15 · ${admin ? 'Persistent administrator scanner' : 'Live scan results and tuner control'}</small></div>
+                    <div><strong>FM Scan Monitor</strong><small>by Aurel · v0.9.16 · ${admin ? 'Persistent administrator scanner' : 'Live scan results and tuner control'}</small></div>
                     <div class="fsm-header-actions">
                         <button id="${PLUGIN_ID}-settings-open" type="button" aria-label="Settings" ${admin ? '' : 'hidden'}><i class="fa-solid fa-gear"></i></button>
                         <button id="${PLUGIN_ID}-close" type="button" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
@@ -1510,7 +1510,22 @@
         return null;
     }
 
-    async function loadTopoTiles(tileRequests, concurrency) {
+    function cachedTopoTile(cache, zoom, tileX, tileY) {
+        const tileCount = 2 ** zoom;
+        if (tileY < 0 || tileY >= tileCount) return Promise.resolve(null);
+        const wrappedX = ((tileX % tileCount) + tileCount) % tileCount;
+        const key = `${zoom}/${wrappedX}/${tileY}`;
+        if (!cache.has(key)) {
+            const request = loadTopoTile(zoom, tileX, tileY).then(image => {
+                if (!image) cache.delete(key);
+                return image;
+            });
+            cache.set(key, request);
+        }
+        return cache.get(key);
+    }
+
+    async function loadTopoTiles(tileRequests, concurrency, cache = new Map()) {
         const images = new Array(tileRequests.length).fill(null);
         let nextIndex = 0;
         const worker = async () => {
@@ -1518,12 +1533,47 @@
                 const index = nextIndex;
                 nextIndex += 1;
                 const request = tileRequests[index];
-                images[index] = await loadTopoTile(request.zoom, request.tileX, request.tileY);
+                images[index] = await cachedTopoTile(cache, request.zoom, request.tileX, request.tileY);
             }
         };
         const workerCount = Math.min(Math.max(1, concurrency), tileRequests.length);
         await Promise.all(Array.from({ length: workerCount }, () => worker()));
         return images;
+    }
+
+    async function loadTopoParentTile(request, cache) {
+        const maximumLevels = Math.min(3, request.zoom);
+        for (let levels = 1; levels <= maximumLevels; levels += 1) {
+            const divisor = 2 ** levels;
+            const parentZoom = request.zoom - levels;
+            const parentTileX = Math.floor(request.tileX / divisor);
+            const parentTileY = Math.floor(request.tileY / divisor);
+            const image = await cachedTopoTile(cache, parentZoom, parentTileX, parentTileY);
+            if (!image) continue;
+            const sourceSize = 256 / divisor;
+            return {
+                image,
+                sourceX: (request.tileX - (parentTileX * divisor)) * sourceSize,
+                sourceY: (request.tileY - (parentTileY * divisor)) * sourceSize,
+                sourceSize
+            };
+        }
+        return null;
+    }
+
+    async function loadTopoParentTiles(tileRequests, concurrency, cache) {
+        const replacements = new Array(tileRequests.length).fill(null);
+        let nextIndex = 0;
+        const worker = async () => {
+            while (nextIndex < tileRequests.length) {
+                const index = nextIndex;
+                nextIndex += 1;
+                replacements[index] = await loadTopoParentTile(tileRequests[index], cache);
+            }
+        };
+        const workerCount = Math.min(Math.max(1, concurrency), tileRequests.length);
+        await Promise.all(Array.from({ length: workerCount }, () => worker()));
+        return replacements;
     }
 
     function drawTopoFallback(context, width, height) {
@@ -1587,13 +1637,35 @@
                 tileRequests.push({ zoom, tileX, tileY });
             }
         }
-        const tileImages = await loadTopoTiles(tileRequests, needsIosHtmlPdfPreview() ? 3 : 6);
+        const iosPreview = needsIosHtmlPdfPreview();
+        const tileCache = new Map();
+        const tileImages = await loadTopoTiles(tileRequests, iosPreview ? 2 : 6, tileCache);
+        const missingTileRequests = tileRequests.filter((_, index) => !tileImages[index]);
+        const parentTiles = missingTileRequests.length
+            ? await loadTopoParentTiles(missingTileRequests, iosPreview ? 1 : 3, tileCache)
+            : [];
         let tilesLoaded = 0;
         tileImages.forEach((image, index) => {
             if (!image) return;
             tilesLoaded += 1;
             const request = tileRequests[index];
             context.drawImage(image, (request.tileX * 256) - topLeftX, (request.tileY * 256) - topLeftY, 256, 256);
+        });
+        parentTiles.forEach((replacement, index) => {
+            if (!replacement) return;
+            tilesLoaded += 1;
+            const request = missingTileRequests[index];
+            context.drawImage(
+                replacement.image,
+                replacement.sourceX,
+                replacement.sourceY,
+                replacement.sourceSize,
+                replacement.sourceSize,
+                (request.tileX * 256) - topLeftX,
+                (request.tileY * 256) - topLeftY,
+                256,
+                256
+            );
         });
 
         const mapPoint = point => {
@@ -1808,7 +1880,7 @@
                 title: 'FM Scan Monitor - Detailed FM reception report',
                 subject: 'Received FM stations and transmitters',
                 author: 'Aurel',
-                creator: 'FM Scan Monitor by Aurel 0.9.15'
+                creator: 'FM Scan Monitor by Aurel 0.9.16'
             });
             documentPdf.setFont('helvetica', 'bold');
             documentPdf.setFontSize(20);
@@ -1916,7 +1988,7 @@
                 documentPdf.setFont('helvetica', 'normal');
                 documentPdf.setFontSize(7);
                 documentPdf.setTextColor(103, 114, 129);
-                documentPdf.text('FM Scan Monitor by Aurel 0.9.15 - Report generated locally', 12, 207);
+                documentPdf.text('FM Scan Monitor by Aurel 0.9.16 - Report generated locally', 12, 207);
                 documentPdf.text(`${page} / ${pageCount}`, 285, 207, { align: 'right' });
             }
             const pdfBlob = documentPdf.output('blob');

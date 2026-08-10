@@ -2,7 +2,7 @@
 
 **FM Scan Monitor by Aurel** is a responsive live band scanner and reception monitor for FM-DX Webserver, designed for both desktop and mobile browsers. It is a standalone plugin and does not modify the Webserver core or the existing Scanner plugin.
 
-## Version 0.9.15
+## Version 0.9.16
 
 - Single-pass and continuous scanning.
 - Native `Scan Monitor` shortcut beside the Webserver's other plugin icons; it opens and reveals the frequency list or administrator panel.
@@ -60,6 +60,7 @@
 - Transmitter site, country, ERP, polarization, distance and azimuth retained with each identified result.
 - Estimated transmitter coordinates derived from the configured receiver QTH, distance and azimuth without modifying the Webserver core.
 - OpenTopoMap topographic background with visible OpenStreetMap, SRTM and OpenTopoMap attribution; tile downloads are throttled and retried for iPhone/iPad reliability, with a local contour fallback beneath any unavailable tile.
+- Missing map tiles are recovered from lower-zoom topographic parent tiles so isolated Safari/network failures do not leave beige rectangles in the report.
 - Expanded CSV export with transmitter and estimated geographic information.
 - Administrator-only scan controls, settings, Hide and Clear actions; public Tune appears only for the active pause owner.
 
@@ -71,7 +72,7 @@ The report is generated locally and displayed directly in the browser's native P
 
 ## Installation
 
-Copy `FMScanMonitorPlugin.js` and the complete `FMScanMonitor` directory into the Webserver `plugins` directory. Restart FM-DX Webserver, open Administration > Plugins, enable **FM Scan Monitor by Aurel [v0.9.15]**, save, restart once more when enabling it for the first time, and reload the receiver page while logged in as administrator.
+Copy `FMScanMonitorPlugin.js` and the complete `FMScanMonitor` directory into the Webserver `plugins` directory. Restart FM-DX Webserver, open Administration > Plugins, enable **FM Scan Monitor by Aurel [v0.9.16]**, save, restart once more when enabling it for the first time, and reload the receiver page while logged in as administrator.
 
 Upgrading from an earlier `FMScanMobile` release automatically copies the existing browser settings, hidden-frequency rules, distance filter and temporary public-control state to the new `fmScanMonitor` storage keys. The legacy values are retained as a safe fallback.
 

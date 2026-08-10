@@ -76,3 +76,12 @@ test('excludes hidden stations from PDF and CSV exports', () => {
     assert.match(clientSource, /function exportCsv\(\)[\s\S]*const rows = exportableResultRows\(\)\.map/);
     assert.doesNotMatch(clientSource, /'Detections', 'Hidden'/);
 });
+
+test('fills failed topographic tiles from lower zoom parent tiles', () => {
+    assert.match(clientSource, /function loadTopoParentTile\(request, cache\)/);
+    assert.match(clientSource, /const maximumLevels = Math\.min\(3, request\.zoom\)/);
+    assert.match(clientSource, /const sourceSize = 256 \/ divisor/);
+    assert.match(clientSource, /loadTopoTiles\(tileRequests, iosPreview \? 2 : 6, tileCache\)/);
+    assert.match(clientSource, /loadTopoParentTiles\(missingTileRequests, iosPreview \? 1 : 3, tileCache\)/);
+    assert.match(clientSource, /replacement\.sourceX,[\s\S]*replacement\.sourceY,[\s\S]*replacement\.sourceSize/);
+});

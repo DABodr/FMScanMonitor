@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.16
+
+- Fill individual OpenTopoMap download failures with the matching geographic area cropped from a lower-zoom parent tile instead of leaving a conspicuous beige rectangle in an otherwise complete map.
+- Cache duplicate topographic requests during one report and reduce iPhone/iPad tile concurrency from three to two, with single-request parent-tile recovery for improved Safari reliability.
+- Keep the local contour background as the final offline fallback when neither the requested tile nor any of its three parent levels is available.
+
 ## 0.9.15
 
 - Remove hidden stations immediately from every normal result view instead of leaving them visible as grey cards in `All stations`, `RDS only`, distance-category or other filtered lists.
