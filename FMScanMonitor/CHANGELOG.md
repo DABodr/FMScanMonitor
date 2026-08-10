@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.21
+
+- Give the Results and Sort selectors more room in the desktop administrator panel.
+- Move PDF, CSV and Clear into a compact, equal-size action row aligned to the right.
+- Preserve the established icon-only mobile toolbar flow.
+
 ## 0.9.20
 
 - Correct the desktop alignment and width of the hidden-station reset control in Scan settings.

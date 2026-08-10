@@ -23,6 +23,13 @@ test('keeps the hidden reset control calibrated on desktop and mobile', () => {
     assert.match(styleSource, /\.fsm-dialog form\s*\{[^}]*overflow-x:\s*hidden/);
 });
 
+test('gives desktop filters room and groups compact report buttons without changing mobile flow', () => {
+    assert.match(clientSource, /<div class="fsm-toolbar-actions">[\s\S]*id="\$\{PLUGIN_ID\}-pdf"[\s\S]*id="\$\{PLUGIN_ID\}-export"[\s\S]*id="\$\{PLUGIN_ID\}-clear"/);
+    assert.match(styleSource, /#fsm-root\[data-access="admin"\] \.fsm-toolbar\s*\{[^}]*minmax\(165px, 1\.3fr\)[^}]*112px/);
+    assert.match(styleSource, /\.fsm-toolbar-actions button\s*\{[^}]*width:\s*72px[^}]*height:\s*40px/);
+    assert.match(styleSource, /@media \(max-width:\s*430px\)[\s\S]*\.fsm-toolbar-actions\s*\{\s*display:\s*contents/);
+});
+
 test('stops the Highpoint Scanner before starting FM Scan Monitor', () => {
     const startFunction = clientSource.indexOf('function startScan(continuous)');
     const stopCall = clientSource.indexOf('stopCompetingScanner();', startFunction);
