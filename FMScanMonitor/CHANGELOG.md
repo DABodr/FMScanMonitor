@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.15
+
+- Remove hidden stations immediately from every normal result view instead of leaving them visible as grey cards in `All stations`, `RDS only`, distance-category or other filtered lists.
+- Add an administrator-only `Hidden stations` result view with an explicit `Unhide` action, while keeping it out of the saved default-view choices.
+- Exclude hidden stations unconditionally from PDF and CSV reports, including when the hidden-station view is currently selected.
+- Remove the redundant `Hidden` column from CSV exports because hidden results are no longer exportable.
+
 ## 0.9.14
 
 - Fix: the server no longer honours a forged Highpoint Scanner `Scan` broadcast from a non-administrator plugin socket, closing a way for an unauthenticated visitor to pause the scan and drop other visitors' tuner control.

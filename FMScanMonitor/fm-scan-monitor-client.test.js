@@ -62,3 +62,17 @@ test('resumes immediately after an explicit tuner release while retaining discon
     assert.match(serverSource, /if \(immediate\)[\s\S]*engine\.resume\(\)/);
     assert.match(serverSource, /function removeClient\(ws\)[\s\S]*releasePublicControl\(ws\)/);
 });
+
+test('keeps hidden stations in an administrator-only view and out of normal results', () => {
+    assert.match(clientSource, /<option value="hidden">Hidden stations<\/option>/);
+    assert.match(clientSource, /value === 'hidden' && isAdmin\(\) \? 'hidden'/);
+    assert.match(clientSource, /if \(filter === 'hidden'\)[\s\S]*\.filter\(hiddenByRule\)/);
+    assert.match(clientSource, /return rows[\s\S]*\.filter\(item => !hiddenByRule\(item\)\)/);
+});
+
+test('excludes hidden stations from PDF and CSV exports', () => {
+    assert.match(clientSource, /function exportableResultRows\(\)[\s\S]*activeResultRows\(\)\.filter\(item => !hiddenByRule\(item\)\)/);
+    assert.match(clientSource, /function exportPdfReport\(\)[\s\S]*const rows = exportableResultRows\(\)/);
+    assert.match(clientSource, /function exportCsv\(\)[\s\S]*const rows = exportableResultRows\(\)\.map/);
+    assert.doesNotMatch(clientSource, /'Detections', 'Hidden'/);
+});

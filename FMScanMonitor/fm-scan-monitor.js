@@ -151,6 +151,10 @@
         return ['visible', 'all', 'rds', 'no-rds', 'local', 'dist', 'dx'].includes(value) ? value : DEFAULTS.defaultResultFilter;
     }
 
+    function currentResultFilter(value) {
+        return value === 'hidden' && isAdmin() ? 'hidden' : normalizedResultFilter(value);
+    }
+
     function normalizedResultSort(value) {
         return ['recent', 'oldest', 'distance-desc', 'distance-asc', 'frequency-asc', 'frequency-desc', 'signal-desc', 'signal-asc'].includes(value)
             ? value
@@ -254,7 +258,7 @@
         const link = document.createElement('link');
         link.id = `${PLUGIN_ID}-styles`;
         link.rel = 'stylesheet';
-        link.href = 'js/plugins/FMScanMonitor/fm-scan-monitor.css?v=0.9.14-1';
+        link.href = 'js/plugins/FMScanMonitor/fm-scan-monitor.css?v=0.9.15-1';
         document.head.appendChild(link);
     }
 
@@ -394,12 +398,12 @@
             return;
         }
         root.innerHTML = `
-            <button id="${PLUGIN_ID}-launcher" class="fsm-launcher" type="button" aria-label="Open FM Scan Monitor" title="FM Scan Monitor by Aurel v0.9.14">
+            <button id="${PLUGIN_ID}-launcher" class="fsm-launcher" type="button" aria-label="Open FM Scan Monitor" title="FM Scan Monitor by Aurel v0.9.15">
                 <i class="fa-solid fa-tower-broadcast" aria-hidden="true"></i><span>Scan</span>
             </button>
             <section id="${PLUGIN_ID}-panel" class="fsm-panel" aria-hidden="true" aria-label="FM Scan Monitor">
                 <header class="fsm-header">
-                    <div><strong>FM Scan Monitor</strong><small>by Aurel · v0.9.14 · ${admin ? 'Persistent administrator scanner' : 'Live scan results and tuner control'}</small></div>
+                    <div><strong>FM Scan Monitor</strong><small>by Aurel · v0.9.15 · ${admin ? 'Persistent administrator scanner' : 'Live scan results and tuner control'}</small></div>
                     <div class="fsm-header-actions">
                         <button id="${PLUGIN_ID}-settings-open" type="button" aria-label="Settings" ${admin ? '' : 'hidden'}><i class="fa-solid fa-gear"></i></button>
                         <button id="${PLUGIN_ID}-close" type="button" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
@@ -430,6 +434,7 @@
                                 <option value="local" ${normalizedResultFilter(state.settings.defaultResultFilter) === 'local' ? 'selected' : ''}>Local stations</option>
                                 <option value="dist" ${normalizedResultFilter(state.settings.defaultResultFilter) === 'dist' ? 'selected' : ''}>DIST stations</option>
                                 <option value="dx" ${normalizedResultFilter(state.settings.defaultResultFilter) === 'dx' ? 'selected' : ''}>DX stations</option>
+                                <option value="hidden">Hidden stations</option>
                             </select>
                         </label>
                         <label class="fsm-sort-control">Sort
@@ -487,8 +492,11 @@
 
     function bindInterface() {
         document.getElementById(`${PLUGIN_ID}-filter`).addEventListener('change', event => {
-            state.settings.defaultResultFilter = normalizedResultFilter(event.currentTarget.value);
-            saveJson(SETTINGS_KEY, state.settings);
+            const filter = currentResultFilter(event.currentTarget.value);
+            if (filter !== 'hidden') {
+                state.settings.defaultResultFilter = filter;
+                saveJson(SETTINGS_KEY, state.settings);
+            }
             renderResults();
         });
         document.getElementById(`${PLUGIN_ID}-sort`).addEventListener('change', event => {
@@ -909,18 +917,28 @@
     function activeResultRows() {
         const filterElement = document.getElementById(`${PLUGIN_ID}-filter`);
         const sortElement = document.getElementById(`${PLUGIN_ID}-sort`);
-        const filter = normalizedResultFilter(filterElement?.value);
+        const filter = currentResultFilter(filterElement?.value);
         const sort = normalizedResultSort(sortElement?.value);
         const minimumDistanceKm = state.minimumDistanceKm;
-        return [...state.results.values()]
+        const rows = [...state.results.values()];
+        if (filter === 'hidden') {
+            return rows
+                .filter(hiddenByRule)
+                .sort((a, b) => compareResults(a, b, sort));
+        }
+        return rows
+            .filter(item => !hiddenByRule(item))
             .filter(item => !isAdjacentNoPsSpillover(item))
-            .filter(item => filter === 'all'
-                || (filter === 'visible' && !hiddenByRule(item))
+            .filter(item => ['visible', 'all'].includes(filter)
                 || (filter === 'rds' && hasConfirmedRds(item))
                 || (filter === 'no-rds' && !hasConfirmedRds(item))
                 || (['local', 'dist', 'dx'].includes(filter) && receptionCategory(item.distanceKm).toLowerCase() === filter))
             .filter(item => minimumDistanceKm <= 0 || !Number.isFinite(item.distanceKm) || item.distanceKm >= minimumDistanceKm)
             .sort((a, b) => compareResults(a, b, sort));
+    }
+
+    function exportableResultRows() {
+        return activeResultRows().filter(item => !hiddenByRule(item));
     }
 
     function renderResults() {
@@ -985,7 +1003,7 @@
             const actionButtons = `${resultTuningAllowed
                 ? `<button data-action="tune" type="button" aria-label="Tune to ${item.frequency.toFixed(3)} MHz and play" title="Tune and play"><i class="fa-solid fa-radio"></i><span class="fsm-action-label">Tune</span></button>`
                 : ''}${admin
-                ? `<button data-action="hide" type="button" aria-label="${hiddenByRule(item) ? 'Unhide' : 'Hide'} ${item.frequency.toFixed(3)} MHz" title="${hiddenByRule(item) ? 'Unhide' : 'Hide'}"><i class="fa-solid fa-eye-slash"></i><span class="fsm-action-label">${hiddenByRule(item) ? 'Unhide' : 'Hide'}</span></button>`
+                ? `<button data-action="hide" type="button" aria-label="${hiddenByRule(item) ? 'Unhide' : 'Hide'} ${item.frequency.toFixed(3)} MHz" title="${hiddenByRule(item) ? 'Unhide' : 'Hide'}"><i class="fa-solid ${hiddenByRule(item) ? 'fa-eye' : 'fa-eye-slash'}"></i><span class="fsm-action-label">${hiddenByRule(item) ? 'Unhide' : 'Hide'}</span></button>`
                 : ''}`;
             return `
             <article class="fsm-result ${hiddenByRule(item) ? 'is-hidden' : ''} ${expanded ? 'is-expanded' : ''}" data-key="${escapeHtml(item.key)}" tabindex="0" aria-expanded="${expanded}" title="Click to ${expanded ? 'hide' : 'show'} transmitter details">
@@ -1316,7 +1334,7 @@
     }
 
     function buildLegacyPrintableReport(existingWindow = null, suppliedRows = null, suppliedTopoMap = null) {
-        const rows = suppliedRows || activeResultRows();
+        const rows = suppliedRows || exportableResultRows();
         if (!rows.length) return notify('No matching stations are available for the PDF report.');
         const reportWindow = existingWindow || window.open('', '_blank');
         if (!reportWindow) return notify('The PDF report window was blocked by the browser. Please allow pop-ups and try again.');
@@ -1753,7 +1771,7 @@
     }
 
     async function exportPdfReport() {
-        const rows = activeResultRows();
+        const rows = exportableResultRows();
         if (!rows.length) return notify('No matching stations are available for the PDF report.');
         const previewWindow = window.open('', '_blank');
         if (!previewWindow) return notify('The PDF preview was blocked by the browser. Please allow pop-ups and try again.');
@@ -1790,7 +1808,7 @@
                 title: 'FM Scan Monitor - Detailed FM reception report',
                 subject: 'Received FM stations and transmitters',
                 author: 'Aurel',
-                creator: 'FM Scan Monitor by Aurel 0.9.14'
+                creator: 'FM Scan Monitor by Aurel 0.9.15'
             });
             documentPdf.setFont('helvetica', 'bold');
             documentPdf.setFontSize(20);
@@ -1898,7 +1916,7 @@
                 documentPdf.setFont('helvetica', 'normal');
                 documentPdf.setFontSize(7);
                 documentPdf.setTextColor(103, 114, 129);
-                documentPdf.text('FM Scan Monitor by Aurel 0.9.14 - Report generated locally', 12, 207);
+                documentPdf.text('FM Scan Monitor by Aurel 0.9.15 - Report generated locally', 12, 207);
                 documentPdf.text(`${page} / ${pageCount}`, 285, 207, { align: 'right' });
             }
             const pdfBlob = documentPdf.output('blob');
@@ -1924,8 +1942,8 @@
     }
 
     function exportCsv() {
-        const header = ['Frequency MHz', 'PI', 'PS', 'Transmitter', 'Transmitter site', 'Country', 'Distance km', 'Azimuth deg', 'ERP kW', 'Polarization', 'Transmitter latitude (estimated)', 'Transmitter longitude (estimated)', 'Signal dBf', 'Best signal dBf', 'Stereo', 'RDS', 'First seen', 'Last seen', 'Detections', 'Hidden'];
-        const rows = activeResultRows().map(item => [item.frequency.toFixed(3), item.pi, item.ps, item.transmitterName, item.transmitterSite, item.transmitterCountry, Number.isFinite(item.distanceKm) ? item.distanceKm : '', Number.isFinite(item.azimuthDeg) ? item.azimuthDeg : '', Number.isFinite(item.transmitterPowerKw) ? item.transmitterPowerKw : '', item.transmitterPolarization, Number.isFinite(item.transmitterLatitude) ? item.transmitterLatitude : '', Number.isFinite(item.transmitterLongitude) ? item.transmitterLongitude : '', item.signal, item.bestSignal, item.stereo, item.rds, item.firstSeen, item.lastSeen, item.detections, hiddenByRule(item)]);
+        const header = ['Frequency MHz', 'PI', 'PS', 'Transmitter', 'Transmitter site', 'Country', 'Distance km', 'Azimuth deg', 'ERP kW', 'Polarization', 'Transmitter latitude (estimated)', 'Transmitter longitude (estimated)', 'Signal dBf', 'Best signal dBf', 'Stereo', 'RDS', 'First seen', 'Last seen', 'Detections'];
+        const rows = exportableResultRows().map(item => [item.frequency.toFixed(3), item.pi, item.ps, item.transmitterName, item.transmitterSite, item.transmitterCountry, Number.isFinite(item.distanceKm) ? item.distanceKm : '', Number.isFinite(item.azimuthDeg) ? item.azimuthDeg : '', Number.isFinite(item.transmitterPowerKw) ? item.transmitterPowerKw : '', item.transmitterPolarization, Number.isFinite(item.transmitterLatitude) ? item.transmitterLatitude : '', Number.isFinite(item.transmitterLongitude) ? item.transmitterLongitude : '', item.signal, item.bestSignal, item.stereo, item.rds, item.firstSeen, item.lastSeen, item.detections]);
         const csv = [header, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
         const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' }));
         const anchor = document.createElement('a');

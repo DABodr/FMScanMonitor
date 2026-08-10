@@ -24,7 +24,7 @@ The scan engine runs on the Webserver. Refreshing the page, signing in or out an
 
 ### Result list
 
-Use **Results** to show all stations, confirmed RDS only, local stations, DIST stations or DX stations. **Sort** orders the visible cards by frequency, distance, current signal or reception time. **Min. distance** hides known transmitters below the selected distance without deleting them.
+Use **Results** to show all stations, confirmed RDS only, local stations, DIST stations or DX stations. Administrators also have a dedicated **Hidden stations** view. **Sort** orders the visible cards by frequency, distance, current signal or reception time. **Min. distance** hides known transmitters below the selected distance without deleting them.
 
 Each card can show:
 
@@ -37,12 +37,14 @@ Each card can show:
 
 Select the card or its chevron to expand the available city, site, full country, transmitter name, ERP, polarization, azimuth and distance fields. Metadata depends on what FM-DX Webserver identifies and supplies.
 
-**Tune** moves the tuner to that result and starts browser playback when browser policy allows it. **Hide** is administrator-only and removes the frequency from your browser's display until hidden rules are reset.
+**Tune** moves the tuner to that result and starts browser playback when browser policy allows it. **Hide** is administrator-only and removes the station immediately from every normal result view. Open **Hidden stations** and use **Unhide** to restore one result, or reset all browser-local hidden rules from Settings.
 
 ### Exports
 
 - **CSV** downloads the currently filtered and sorted result set with detailed transmitter and estimated position fields.
 - **PDF** opens a full report preview with summary figures, topographic transmitter map, signal bars and station table.
+
+Hidden stations are never included in either export. Selecting **Hidden stations** therefore leaves nothing eligible to export until you return to a normal result view or restore a station.
 
 On iPhone and iPad, use **Share / save as PDF** in the report preview when you want to keep the file. The map can take a little longer while Safari downloads and decodes topographic tiles. Missing network tiles receive a local contour fallback.
 
