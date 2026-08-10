@@ -2,7 +2,7 @@
 
 **FM Scan Monitor by Aurel** is a responsive live band scanner and reception monitor for FM-DX Webserver, designed for both desktop and mobile browsers. It is a standalone plugin and does not modify the Webserver core or the existing Scanner plugin.
 
-## Version 0.9.17
+## Version 0.9.18
 
 - Single-pass and continuous scanning.
 - Native `Scan Monitor` shortcut beside the Webserver's other plugin icons; it opens and reveals the frequency list or administrator panel.
@@ -14,7 +14,7 @@
 - Server-enforced public tuner time limit, set to ten minutes by default, with a red live countdown and automatic scan resume at expiry.
 - Administrator-configurable public tuner limit from 0 to 1,440 minutes; `0` keeps control unlimited.
 - Webserver-managed tuner range with a fixed 0.1 MHz step.
-- Configurable signal threshold and station stop time, expressed in seconds.
+- Configurable signal threshold and station stop time, expressed in seconds; defaults are 20 dBf and 15 seconds.
 - Fast traversal of empty frequencies, with the longer wait applied only to detected stations so RDS and distance have time to arrive.
 - Aggregation by frequency and PI code.
 - RDS-only filtering that requires a confirmed PI and PS and excludes incomplete, unstable and `No PS` results.
@@ -72,7 +72,7 @@ The report is generated locally and displayed directly in the browser's native P
 
 ## Installation
 
-Copy `FMScanMonitorPlugin.js` and the complete `FMScanMonitor` directory into the Webserver `plugins` directory. Restart FM-DX Webserver, open Administration > Plugins, enable **FM Scan Monitor by Aurel [v0.9.17]**, save, restart once more when enabling it for the first time, and reload the receiver page while logged in as administrator.
+Copy `FMScanMonitorPlugin.js` and the complete `FMScanMonitor` directory into the Webserver `plugins` directory. Restart FM-DX Webserver, open Administration > Plugins, enable **FM Scan Monitor by Aurel [v0.9.18]**, save, restart once more when enabling it for the first time, and reload the receiver page while logged in as administrator.
 
 Upgrading from an earlier `FMScanMobile` release automatically copies the existing browser settings, hidden-frequency rules, distance filter and temporary public-control state to the new `fmScanMonitor` storage keys. Version 0.9.17 then migrates the administrator's existing hidden rules into shared server storage so visitors receive the same cleaned list. The legacy values are retained as a safe fallback.
 

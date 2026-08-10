@@ -6,8 +6,8 @@ After signing in, the **Scan** launcher appears in normal page flow below the re
 
 ### Settings
 
-- **Signal threshold**: minimum detected signal used by the scanner.
-- **Station stop time**: time, in seconds, allowed for stable RDS and transmitter metadata to arrive after a signal is detected. Empty frequencies are crossed faster.
+- **Signal threshold**: minimum detected signal used by the scanner. Default: 20 dBf.
+- **Station stop time**: time, in seconds, allowed for stable RDS and transmitter metadata to arrive after a signal is detected. Default: 15 seconds. Empty frequencies are crossed faster.
 - **Default results view**: restores your preferred filter, such as `RDS only`, every time the interface loads.
 - **LOC limit**: maximum local-station distance. Default: 10 km.
 - **DX limit**: distance at which a station becomes DX. Default: 100 km. Values between the LOC and DX limits are marked `DIST`.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.18
+
+- Change the default reception threshold from 30 dBf to 20 dBf.
+- Change the default stop time on a detected station from 3 seconds to 15 seconds, giving RDS and transmitter metadata substantially more time to stabilize.
+- Derive the settings-dialog stop time from the authoritative server `rdsTimeout`, keeping the displayed value aligned with the active scanner default after connection or restart.
+
 ## 0.9.17
 
 - Move hidden-station rules to an administrator-controlled shared server state so hidden results are also removed from every visitor's live list, CSV report, PDF table and transmitter map.

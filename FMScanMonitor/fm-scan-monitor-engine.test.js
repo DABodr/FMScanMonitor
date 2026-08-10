@@ -18,6 +18,11 @@ const {
     shouldResumeAfterHighpoint
 } = require('./fm-scan-monitor-engine');
 
+test('uses the requested 20 dBf and 15 second scanner defaults', () => {
+    assert.equal(sanitizeSettings().signalThreshold, 20);
+    assert.equal(sanitizeSettings().rdsTimeout, 15000);
+});
+
 test('normalizes and bounds administrator hidden-station rules', () => {
     assert.deepEqual(normalizeHiddenRule({ type: 'station', frequency: '103.4001', pi: 'f211' }), {
         type: 'station', frequency: 103.4, pi: 'F211'

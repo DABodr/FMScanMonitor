@@ -25,10 +25,10 @@
         startFrequency: 87.5,
         endFrequency: 108.0,
         step: 0.1,
-        signalThreshold: 30,
-        pauseSeconds: 3,
+        signalThreshold: 20,
+        pauseSeconds: 15,
         tuningDelay: 450,
-        rdsTimeout: 3000,
+        rdsTimeout: 15000,
         publicControlTimeoutMinutes: 10,
         defaultResultFilter: 'rds',
         resultSort: 'recent',
@@ -259,7 +259,7 @@
         const link = document.createElement('link');
         link.id = `${PLUGIN_ID}-styles`;
         link.rel = 'stylesheet';
-        link.href = 'js/plugins/FMScanMonitor/fm-scan-monitor.css?v=0.9.17-1';
+        link.href = 'js/plugins/FMScanMonitor/fm-scan-monitor.css?v=0.9.18-1';
         document.head.appendChild(link);
     }
 
@@ -399,12 +399,12 @@
             return;
         }
         root.innerHTML = `
-            <button id="${PLUGIN_ID}-launcher" class="fsm-launcher" type="button" aria-label="Open FM Scan Monitor" title="FM Scan Monitor by Aurel v0.9.17">
+            <button id="${PLUGIN_ID}-launcher" class="fsm-launcher" type="button" aria-label="Open FM Scan Monitor" title="FM Scan Monitor by Aurel v0.9.18">
                 <i class="fa-solid fa-tower-broadcast" aria-hidden="true"></i><span>Scan</span>
             </button>
             <section id="${PLUGIN_ID}-panel" class="fsm-panel" aria-hidden="true" aria-label="FM Scan Monitor">
                 <header class="fsm-header">
-                    <div><strong>FM Scan Monitor</strong><small>by Aurel · v0.9.17 · ${admin ? 'Persistent administrator scanner' : 'Live scan results and tuner control'}</small></div>
+                    <div><strong>FM Scan Monitor</strong><small>by Aurel · v0.9.18 · ${admin ? 'Persistent administrator scanner' : 'Live scan results and tuner control'}</small></div>
                     <div class="fsm-header-actions">
                         <button id="${PLUGIN_ID}-settings-open" type="button" aria-label="Settings" ${admin ? '' : 'hidden'}><i class="fa-solid fa-gear"></i></button>
                         <button id="${PLUGIN_ID}-close" type="button" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
@@ -605,7 +605,12 @@
             publicControlRestoreAttempted = false;
         }
         if (snapshot.settings && typeof snapshot.settings === 'object') {
-            state.settings = { ...state.settings, ...snapshot.settings };
+            const rdsTimeout = Number(snapshot.settings.rdsTimeout);
+            state.settings = {
+                ...state.settings,
+                ...snapshot.settings,
+                ...(Number.isFinite(rdsTimeout) ? { pauseSeconds: Math.min(60, Math.max(1, rdsTimeout / 1000)) } : {})
+            };
             saveJson(SETTINGS_KEY, state.settings);
         }
         if (isAdmin() && snapshot.hiddenRulesInitialized === false) {
@@ -1895,7 +1900,7 @@
                 title: 'FM Scan Monitor - Detailed FM reception report',
                 subject: 'Received FM stations and transmitters',
                 author: 'Aurel',
-                creator: 'FM Scan Monitor by Aurel 0.9.17'
+                creator: 'FM Scan Monitor by Aurel 0.9.18'
             });
             documentPdf.setFont('helvetica', 'bold');
             documentPdf.setFontSize(20);
@@ -2003,7 +2008,7 @@
                 documentPdf.setFont('helvetica', 'normal');
                 documentPdf.setFontSize(7);
                 documentPdf.setTextColor(103, 114, 129);
-                documentPdf.text('FM Scan Monitor by Aurel 0.9.17 - Report generated locally', 12, 207);
+                documentPdf.text('FM Scan Monitor by Aurel 0.9.18 - Report generated locally', 12, 207);
                 documentPdf.text(`${page} / ${pageCount}`, 285, 207, { align: 'right' });
             }
             const pdfBlob = documentPdf.output('blob');
