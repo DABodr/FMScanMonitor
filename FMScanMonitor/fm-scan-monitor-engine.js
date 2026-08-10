@@ -19,6 +19,7 @@ const TUNER_FREQUENCY_CONFIRM_INTERVAL = 100;
 const RDS_MINIMUM_VOTES = 3;
 const RDS_MAX_ACCEPTED_PS_ERROR = 4;
 const ADJACENT_CHANNEL_GAP_DB = 15;
+const MAX_HIDDEN_RULES = 2048;
 const COUNTRY_CODE_ALIASES = Object.freeze({
     A: 'AT', AUT: 'AT',
     BE: 'BEL', BEL: 'BEL', BELGIUM: 'BEL',
@@ -90,6 +91,53 @@ function readRdsFlag(data, pi, ps) {
 function boundedNumber(value, minimum, maximum, fallback) {
     const number = Number(value);
     return Number.isFinite(number) ? Math.min(maximum, Math.max(minimum, number)) : fallback;
+}
+
+function normalizeHiddenRule(input = {}) {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+    const type = ['frequency', 'pi', 'station'].includes(input.type) ? input.type : 'station';
+    const pi = normalizePi(input.pi);
+    if (type === 'pi') return pi ? { type, pi } : null;
+    const frequency = Number(input.frequency);
+    if (!Number.isFinite(frequency) || frequency < 50 || frequency > 200) return null;
+    return { type, frequency: Number(frequency.toFixed(3)), pi };
+}
+
+function hiddenRuleKey(rule) {
+    return `${rule.type}|${rule.frequency ?? ''}|${rule.pi || ''}`;
+}
+
+function normalizeHiddenRules(input) {
+    if (!Array.isArray(input)) return [];
+    const rules = [];
+    const seen = new Set();
+    for (const value of input) {
+        const rule = normalizeHiddenRule(value);
+        if (!rule) continue;
+        const key = hiddenRuleKey(rule);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        rules.push(rule);
+        if (rules.length >= MAX_HIDDEN_RULES) break;
+    }
+    return rules;
+}
+
+function resultMatchesHiddenRule(result, rule, showHiddenWithDifferentPi = true) {
+    const normalizedRule = normalizeHiddenRule(rule);
+    if (!normalizedRule || !result || typeof result !== 'object') return false;
+    const resultPi = normalizePi(result.pi);
+    if (normalizedRule.type === 'pi') return Boolean(resultPi && normalizedRule.pi === resultPi);
+    const frequency = Number(result.frequency);
+    if (!Number.isFinite(frequency) || Number(frequency.toFixed(3)) !== normalizedRule.frequency) return false;
+    if (normalizedRule.type === 'frequency') {
+        return !(showHiddenWithDifferentPi && normalizedRule.pi && resultPi && normalizedRule.pi !== resultPi);
+    }
+    return normalizedRule.pi === resultPi;
+}
+
+function resultIsHidden(result, rules, showHiddenWithDifferentPi = true) {
+    return normalizeHiddenRules(rules).some(rule => resultMatchesHiddenRule(result, rule, showHiddenWithDifferentPi));
 }
 
 function publicTuneAccessMode({
@@ -643,15 +691,20 @@ module.exports = {
     ADJACENT_CHANNEL_GAP_DB,
     DEFAULTS,
     FMScanMonitorEngine,
+    MAX_HIDDEN_RULES,
     RDS_MINIMUM_VOTES,
     consolidateTelemetrySamples,
     destinationPoint,
     normalizeTelemetry,
+    normalizeHiddenRule,
+    normalizeHiddenRules,
     normalizeTransmitterCountry,
     parsePsErrors,
     highpointScannerState,
     publicTuneAccessMode,
     retryAsync,
+    resultIsHidden,
+    resultMatchesHiddenRule,
     sanitizeSettings,
     shouldResumeAfterHighpoint
 };

@@ -1,13 +1,18 @@
 'use strict';
 
+const fs = require('fs');
 const http = require('http');
+const path = require('path');
 const pluginsApi = require('../../server/plugins_api');
 const { logInfo, logWarn, logError } = require('../../server/console');
 const { publishStaticAssets } = require('./fm-scan-monitor-assets');
 const {
     FMScanMonitorEngine,
     highpointScannerState,
+    normalizeHiddenRule,
+    normalizeHiddenRules,
     publicTuneAccessMode,
+    resultIsHidden,
     retryAsync,
     shouldResumeAfterHighpoint
 } = require('./fm-scan-monitor-engine');
@@ -31,6 +36,7 @@ const HIGHPOINT_PAUSE_REASON = 'Highpoint Scanner active';
 const TELEMETRY_REQUEST_TIMEOUT_MS = 2500;
 const TELEMETRY_RETRY_ATTEMPTS = 3;
 const TELEMETRY_RETRY_DELAY_MS = 250;
+const HIDDEN_RULES_PATH = path.join(__dirname, '..', '..', 'plugins_configs', 'fm-scan-monitor-hidden.json');
 const clients = new Map();
 const publicControlLeases = new Set();
 let publicControlResumeTimer = null;
@@ -38,6 +44,65 @@ let publicControlExpiryTimer = null;
 let publicControlExpiresAt = null;
 let highpointScannerActive = false;
 let highpointResumeTimer = null;
+const loadedHiddenState = loadHiddenRuleState();
+let hiddenRules = loadedHiddenState.rules;
+let hiddenRulesInitialized = loadedHiddenState.initialized;
+
+function loadHiddenRuleState() {
+    if (!fs.existsSync(HIDDEN_RULES_PATH)) return { rules: [], initialized: false };
+    try {
+        const saved = JSON.parse(fs.readFileSync(HIDDEN_RULES_PATH, 'utf8'));
+        const rules = normalizeHiddenRules(Array.isArray(saved) ? saved : saved?.rules);
+        return { rules, initialized: true };
+    } catch (error) {
+        logWarn(`[FM Scan Monitor] Hidden-station file could not be read: ${error.message}`);
+        return { rules: [], initialized: false };
+    }
+}
+
+function persistHiddenRules() {
+    const temporaryPath = `${HIDDEN_RULES_PATH}.${process.pid}.tmp`;
+    const content = `${JSON.stringify({ version: 1, rules: hiddenRules }, null, 2)}\n`;
+    try {
+        fs.mkdirSync(path.dirname(HIDDEN_RULES_PATH), { recursive: true });
+        fs.writeFileSync(temporaryPath, content, 'utf8');
+        try {
+            fs.renameSync(temporaryPath, HIDDEN_RULES_PATH);
+        } catch (_) {
+            fs.copyFileSync(temporaryPath, HIDDEN_RULES_PATH);
+            fs.unlinkSync(temporaryPath);
+        }
+    } catch (error) {
+        try { if (fs.existsSync(temporaryPath)) fs.unlinkSync(temporaryPath); }
+        catch (_) {}
+        logWarn(`[FM Scan Monitor] Hidden stations remain active in memory but could not be saved: ${error.message}`);
+    }
+}
+
+function hiddenRuleEquals(left, right) {
+    return left.type === right.type
+        && left.frequency === right.frequency
+        && left.pi === right.pi;
+}
+
+function replaceHiddenRules(rules) {
+    hiddenRules = normalizeHiddenRules(rules);
+    hiddenRulesInitialized = true;
+    persistHiddenRules();
+    publish(engine.snapshot());
+}
+
+function setHiddenRule(rule, hidden) {
+    const normalized = normalizeHiddenRule(rule);
+    if (!normalized) throw new Error('The hidden-station rule is invalid.');
+    const existing = hiddenRules.findIndex(value => hiddenRuleEquals(value, normalized));
+    if (hidden && existing < 0) hiddenRules.push(normalized);
+    else if (!hidden && existing >= 0) hiddenRules.splice(existing, 1);
+    hiddenRules = normalizeHiddenRules(hiddenRules);
+    hiddenRulesInitialized = true;
+    persistHiddenRules();
+    publish(engine.snapshot());
+}
 
 function settingsForTuner(settings = {}) {
     const config = pluginsApi.getServerConfig();
@@ -84,10 +149,24 @@ function snapshotForClient(snapshot, client = {}, ws = null) {
         publicControlUnlimited: Boolean(publicControlLeases.size && publicControlExpiresAt == null),
         highpointScannerActive
     };
-    if (client.isAdmin) return enrichedSnapshot;
+    if (client.isAdmin) {
+        return {
+            ...enrichedSnapshot,
+            hiddenRules: hiddenRules.map(rule => ({ ...rule })),
+            hiddenRulesInitialized
+        };
+    }
+    const visibleResults = Array.isArray(enrichedSnapshot.results)
+        ? enrichedSnapshot.results.filter(result => !resultIsHidden(
+            result,
+            hiddenRules,
+            enrichedSnapshot.settings?.showHiddenWithDifferentPi !== false
+        ))
+        : [];
     const { settings, ...publicSnapshot } = enrichedSnapshot;
     return {
         ...publicSnapshot,
+        results: visibleResults,
         localDistanceKm: settings?.localDistanceKm,
         dxDistanceKm: settings?.dxDistanceKm,
         readOnly: true
@@ -350,6 +429,16 @@ async function handleCommand(ws, message, client) {
             break;
         case 'clear':
             engine.clear();
+            break;
+        case 'initialize-hidden-rules':
+            if (!hiddenRulesInitialized) replaceHiddenRules(value.rules);
+            else sendSnapshot(ws, client);
+            break;
+        case 'set-hidden':
+            setHiddenRule(value.rule, value.hidden === true);
+            break;
+        case 'reset-hidden':
+            replaceHiddenRules([]);
             break;
         case 'settings':
             {

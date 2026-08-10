@@ -32,7 +32,7 @@ Then:
 1. Restart FM-DX Webserver.
 2. Sign in as administrator.
 3. Open **Administration > Plugins**.
-4. Enable **FM Scan Monitor by Aurel [v0.9.16]** and save.
+4. Enable **FM Scan Monitor by Aurel [v0.9.17]** and save.
 5. Restart the Webserver once more when enabling the plugin for the first time.
 6. Reload the receiver page. If necessary, hard-refresh the browser to discard cached JavaScript and CSS.
 
@@ -57,7 +57,7 @@ Updater interfaces can change between releases; the essential requirement is tha
 4. Verify the version shown in **Administration > Plugins**.
 5. Hard-refresh every browser that had the previous version open.
 
-Upgrading from the earlier `FMScanMobile` name migrates compatible browser settings, hidden-frequency rules, the distance filter and temporary public-control state to the `fmScanMonitor` storage keys. Legacy values remain as a fallback.
+Upgrading from the earlier `FMScanMobile` name migrates compatible browser settings, hidden-frequency rules, the distance filter and temporary public-control state to the `fmScanMonitor` storage keys. When an administrator first opens version 0.9.17, existing hidden rules are copied into the plugin's shared server storage. Legacy values remain as a fallback.
 
 ## Linux and Raspberry Pi OS
 

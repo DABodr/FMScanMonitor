@@ -12,7 +12,7 @@ After signing in, the **Scan** launcher appears in normal page flow below the re
 - **LOC limit**: maximum local-station distance. Default: 10 km.
 - **DX limit**: distance at which a station becomes DX. Default: 100 km. Values between the LOC and DX limits are marked `DIST`.
 - **Public tuner limit**: maximum time a visitor may hold the tuner. Default: 10 minutes. Use `0` for unlimited control.
-- **Reset hidden frequencies**: removes every browser-local Hide rule.
+- **Reset hidden frequencies**: removes every shared Hide rule and makes those stations visible to administrators and visitors again.
 
 The tuner frequency range and fixed 0.1 MHz step are managed by FM-DX Webserver and are intentionally absent from these settings.
 
@@ -37,7 +37,7 @@ Each card can show:
 
 Select the card or its chevron to expand the available city, site, full country, transmitter name, ERP, polarization, azimuth and distance fields. Metadata depends on what FM-DX Webserver identifies and supplies.
 
-**Tune** moves the tuner to that result and starts browser playback when browser policy allows it. **Hide** is administrator-only and removes the station immediately from every normal result view. Open **Hidden stations** and use **Unhide** to restore one result, or reset all browser-local hidden rules from Settings.
+**Tune** moves the tuner to that result and starts browser playback when browser policy allows it. **Hide** is administrator-only and removes the station immediately from every normal administrator view, every visitor list and all future reports. Open **Hidden stations** and use **Unhide** to restore one result, or reset all shared hidden rules from Settings.
 
 ### Exports
 

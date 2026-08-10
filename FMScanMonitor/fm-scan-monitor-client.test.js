@@ -68,6 +68,8 @@ test('keeps hidden stations in an administrator-only view and out of normal resu
     assert.match(clientSource, /value === 'hidden' && isAdmin\(\) \? 'hidden'/);
     assert.match(clientSource, /if \(filter === 'hidden'\)[\s\S]*\.filter\(hiddenByRule\)/);
     assert.match(clientSource, /return rows[\s\S]*\.filter\(item => !hiddenByRule\(item\)\)/);
+    assert.match(clientSource, /sendCommand\('set-hidden', \{ rule, hidden \}\)/);
+    assert.match(clientSource, /sendCommand\('reset-hidden'\)/);
 });
 
 test('excludes hidden stations from PDF and CSV exports', () => {
@@ -84,4 +86,17 @@ test('fills failed topographic tiles from lower zoom parent tiles', () => {
     assert.match(clientSource, /loadTopoTiles\(tileRequests, iosPreview \? 2 : 6, tileCache\)/);
     assert.match(clientSource, /loadTopoParentTiles\(missingTileRequests, iosPreview \? 1 : 3, tileCache\)/);
     assert.match(clientSource, /replacement\.sourceX,[\s\S]*replacement\.sourceY,[\s\S]*replacement\.sourceSize/);
+});
+
+test('migrates browser-local hidden rules once and then follows server state', () => {
+    assert.match(clientSource, /snapshot\.hiddenRulesInitialized === false/);
+    assert.match(clientSource, /sendCommand\('initialize-hidden-rules', \{ rules: state\.hidden \}\)/);
+    assert.match(clientSource, /Array\.isArray\(snapshot\.hiddenRules\)[\s\S]*state\.hidden = snapshot\.hiddenRules/);
+});
+
+test('filters shared hidden stations from public server snapshots', () => {
+    assert.match(serverSource, /if \(client\.isAdmin\)[\s\S]*hiddenRules: hiddenRules\.map/);
+    assert.match(serverSource, /visibleResults[\s\S]*filter\(result => !resultIsHidden/);
+    assert.match(serverSource, /if \(!client\?\.isAdmin\) throw new Error\('Administrator access is required for scanner controls\.'\)[\s\S]*case 'set-hidden'/);
+    assert.match(serverSource, /'plugins_configs', 'fm-scan-monitor-hidden\.json'/);
 });

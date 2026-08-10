@@ -2,7 +2,7 @@
 
 **FM Scan Monitor by Aurel** is a standalone desktop and mobile FM band scanner, reception logger and reporting plugin for [FM-DX Webserver](https://github.com/NoobishSVK/fm-dx-webserver).
 
-[![Version](https://img.shields.io/badge/version-0.9.16-2ea44f)](https://github.com/DABodr/FMScanMonitor/releases)
+[![Version](https://img.shields.io/badge/version-0.9.17-2ea44f)](https://github.com/DABodr/FMScanMonitor/releases)
 [![Tests](https://github.com/DABodr/FMScanMonitor/actions/workflows/test.yml/badge.svg)](https://github.com/DABodr/FMScanMonitor/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
@@ -17,14 +17,14 @@ It runs beside the Webserver's existing features and uses its public plugin inte
 - RDS confirmation and adjacent-frequency spillover suppression designed to reduce malformed PS names and false `No PS` entries around strong stations.
 - Frequency, PI, PS, signal, reception time, transmitter city/country, distance, ERP, polarization and azimuth data when supplied by the Webserver.
 - Configurable `LOC`, `DIST` and `DX` distance classes, plus filters and sorting by frequency, distance, signal or reception time.
-- Expandable station details, direct Tune, administrator-only Hide actions and a dedicated Hidden stations view for restoring hidden results.
+- Expandable station details, direct Tune, administrator-only Hide actions and a dedicated Hidden stations view; shared hidden rules remove the same results from visitor lists and reports.
 - CSV export and a complete PDF report with summary, signal bars, transmitter table and resilient topographic map tile recovery; hidden stations are excluded from both formats.
 - Password-free public tuner handover: a visitor can pause a continuous scan, use the tuner for a limited time, then release it. Disconnect and timeout recovery resume the scan automatically.
 - Compact live status and `Pause & tune` / `Release tuner` action inside the Webserver's existing Frequency card, with no replacement of the normal tuning arrows.
 - Mutual exclusion with Highpoint Scanner: FM Scan Monitor stops it before starting, pauses when Highpoint takes control and resumes after Highpoint releases the tuner.
 - Windows, Linux and Raspberry Pi OS support.
 
-Current release: **0.9.16**. See the [changelog](FMScanMonitor/CHANGELOG.md) for the complete history.
+Current release: **0.9.17**. See the [changelog](FMScanMonitor/CHANGELOG.md) for the complete history.
 
 ## Install
 
@@ -45,7 +45,7 @@ plugins/
 2. Copy `FMScanMonitorPlugin.js` and the complete `FMScanMonitor` directory into the FM-DX Webserver `plugins` directory.
 3. Restart FM-DX Webserver.
 4. Sign in as administrator and open **Administration > Plugins**.
-5. Enable **FM Scan Monitor by Aurel [v0.9.16]**, save, and restart the Webserver once more.
+5. Enable **FM Scan Monitor by Aurel [v0.9.17]**, save, and restart the Webserver once more.
 6. Reload the receiver page. Use a hard refresh if an older version was previously installed.
 
 For Updater installation, upgrades, platform notes and exact paths, read the [installation guide](INSTALLATION.md).
@@ -77,7 +77,7 @@ The plugin uses only Node.js and browser APIs. On Linux-style installations it p
 - Scan administration, settings, Hide and Clear remain administrator-only.
 - Public users receive result snapshots but cannot change scanner settings.
 - A public socket may tune only while its own temporary tuner-control lease is valid.
-- Browser settings and hidden-frequency rules are stored in that browser profile.
+- Display settings remain in the browser profile. Administrator-hidden stations are stored by the plugin on the Webserver and filtered from public snapshots and reports.
 - Active scans and aggregated results are held in Webserver memory. Restarting the Webserver clears them.
 - PDF and CSV reports are generated locally in the browser. No report is uploaded by this plugin.
 - Topographic report maps request tiles from OpenTopoMap and use OpenStreetMap/SRTM data attribution.

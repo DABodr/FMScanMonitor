@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.17
+
+- Move hidden-station rules to an administrator-controlled shared server state so hidden results are also removed from every visitor's live list, CSV report, PDF table and transmitter map.
+- Persist shared hidden rules in the plugin data file and restore them after Webserver restarts.
+- Migrate existing browser-local hidden rules automatically the first time an administrator opens this version, preserving earlier Hide choices.
+- Keep the complete result set and dedicated `Hidden stations` restore view available only to authenticated administrators.
+- Validate, normalize, deduplicate and bound all hidden-rule updates on the server before storing or applying them.
+
 ## 0.9.16
 
 - Fill individual OpenTopoMap download failures with the matching geographic area cropped from a lower-zoom parent tile instead of leaving a conspicuous beige rectangle in an otherwise complete map.

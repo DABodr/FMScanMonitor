@@ -6,13 +6,46 @@ const {
     FMScanMonitorEngine,
     consolidateTelemetrySamples,
     highpointScannerState,
+    normalizeHiddenRule,
+    normalizeHiddenRules,
     normalizeTelemetry,
     normalizeTransmitterCountry,
     publicTuneAccessMode,
     retryAsync,
+    resultIsHidden,
+    resultMatchesHiddenRule,
     sanitizeSettings,
     shouldResumeAfterHighpoint
 } = require('./fm-scan-monitor-engine');
+
+test('normalizes and bounds administrator hidden-station rules', () => {
+    assert.deepEqual(normalizeHiddenRule({ type: 'station', frequency: '103.4001', pi: 'f211' }), {
+        type: 'station', frequency: 103.4, pi: 'F211'
+    });
+    assert.deepEqual(normalizeHiddenRule({ type: 'frequency', frequency: 90.1, pi: '' }), {
+        type: 'frequency', frequency: 90.1, pi: ''
+    });
+    assert.equal(normalizeHiddenRule({ type: 'station', frequency: 500, pi: 'F211' }), null);
+    assert.equal(normalizeHiddenRule({ type: 'pi', pi: 'not-a-pi' }), null);
+    assert.deepEqual(normalizeHiddenRules([
+        { type: 'station', frequency: 103.4, pi: 'F211' },
+        { type: 'station', frequency: 103.4, pi: 'f211' },
+        { type: 'pi', pi: 'F217' }
+    ]), [
+        { type: 'station', frequency: 103.4, pi: 'F211' },
+        { type: 'pi', pi: 'F217' }
+    ]);
+});
+
+test('matches shared hidden rules consistently for administrator and public snapshots', () => {
+    const station = { frequency: 103.4, pi: 'F211' };
+    assert.equal(resultMatchesHiddenRule(station, { type: 'station', frequency: 103.4, pi: 'F211' }), true);
+    assert.equal(resultMatchesHiddenRule(station, { type: 'station', frequency: 103.4, pi: 'F212' }), false);
+    assert.equal(resultMatchesHiddenRule(station, { type: 'pi', pi: 'F211' }), true);
+    assert.equal(resultIsHidden(station, [{ type: 'station', frequency: 103.4, pi: 'F211' }]), true);
+    assert.equal(resultIsHidden({ frequency: 103.4, pi: 'F212' }, [{ type: 'frequency', frequency: 103.4, pi: 'F211' }], true), false);
+    assert.equal(resultIsHidden({ frequency: 103.4, pi: 'F212' }, [{ type: 'frequency', frequency: 103.4, pi: 'F211' }], false), true);
+});
 
 test('recognizes Highpoint Scanner ownership broadcasts and commands', () => {
     assert.equal(highpointScannerState({ type: 'Scanner', value: { status: 'command', Scan: 'on' } }), true);

@@ -2,7 +2,7 @@
 
 **FM Scan Monitor by Aurel** is a responsive live band scanner and reception monitor for FM-DX Webserver, designed for both desktop and mobile browsers. It is a standalone plugin and does not modify the Webserver core or the existing Scanner plugin.
 
-## Version 0.9.16
+## Version 0.9.17
 
 - Single-pass and continuous scanning.
 - Native `Scan Monitor` shortcut beside the Webserver's other plugin icons; it opens and reveals the frequency list or administrator panel.
@@ -49,7 +49,7 @@
 - Automatic locking of the Webserver `<`, `<<`, `>>`, `>` and preset controls while a plugin scan is active, including the F1-F4 shortcuts.
 - Touch-friendly result cards with Tune and Hide actions for administrators, plus Tune while a visitor owns the public pause.
 - Administrator-only `Hidden stations` view: hidden cards disappear from every normal result view and can be restored from this dedicated list.
-- Persistent browser-side settings and hidden-station rules.
+- Persistent browser-side display settings and server-side hidden-station rules shared with every visitor.
 - One-button reset for all hidden-frequency rules.
 - CSV export; hidden stations are excluded from both CSV and PDF reports.
 - Full-page PDF preview in the browser's native viewer for the currently displayed result set, without opening the print dialog or forcing a download.
@@ -72,9 +72,9 @@ The report is generated locally and displayed directly in the browser's native P
 
 ## Installation
 
-Copy `FMScanMonitorPlugin.js` and the complete `FMScanMonitor` directory into the Webserver `plugins` directory. Restart FM-DX Webserver, open Administration > Plugins, enable **FM Scan Monitor by Aurel [v0.9.16]**, save, restart once more when enabling it for the first time, and reload the receiver page while logged in as administrator.
+Copy `FMScanMonitorPlugin.js` and the complete `FMScanMonitor` directory into the Webserver `plugins` directory. Restart FM-DX Webserver, open Administration > Plugins, enable **FM Scan Monitor by Aurel [v0.9.17]**, save, restart once more when enabling it for the first time, and reload the receiver page while logged in as administrator.
 
-Upgrading from an earlier `FMScanMobile` release automatically copies the existing browser settings, hidden-frequency rules, distance filter and temporary public-control state to the new `fmScanMonitor` storage keys. The legacy values are retained as a safe fallback.
+Upgrading from an earlier `FMScanMobile` release automatically copies the existing browser settings, hidden-frequency rules, distance filter and temporary public-control state to the new `fmScanMonitor` storage keys. Version 0.9.17 then migrates the administrator's existing hidden rules into shared server storage so visitors receive the same cleaned list. The legacy values are retained as a safe fallback.
 
 ## Compatibility and security
 
@@ -88,7 +88,7 @@ Upgrading from an earlier `FMScanMobile` release automatically copies the existi
 - The full-width plugin area, list, inputs and dialogs reuse the active FM-DX Webserver theme colours.
 - The public list tab and administrator Scan launcher automatically disappear while the Webserver settings/login panel is open.
 - Scanner commands are accepted only from an administrator-authenticated plugin WebSocket; a public socket may only acquire or release its own tuner pause and tune while that pause remains active.
-- Public snapshots omit scanner settings and expose only live status and received-station results.
+- Public snapshots omit scanner settings and every administrator-hidden result; only live status and visible received stations are exposed.
 - The server companion uses the Webserver's internal-only privileged plugin command path; it does not bypass plugin authorization.
 - Settings and exclusions are currently stored per browser profile. Server-wide persistence can be added later if a session-aware plugin route API becomes public.
 
