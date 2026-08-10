@@ -23,6 +23,37 @@ test('uses the requested 20 dBf and 15 second scanner defaults', () => {
     assert.equal(sanitizeSettings().rdsTimeout, 15000);
 });
 
+test('keeps saved settings while idle and updates the active scan configuration in place', () => {
+    const scanner = new FMScanMonitorEngine({
+        sendCommand: async () => true,
+        readTelemetry: async () => ({}),
+        publish: () => {}
+    });
+    const activeSettings = scanner.settings;
+
+    assert.equal(scanner.setSettings({
+        ...scanner.settings,
+        signalThreshold: 25,
+        rdsTimeout: 12000
+    }), true);
+    assert.equal(scanner.settings.signalThreshold, 25);
+    assert.equal(scanner.settings.rdsTimeout, 12000);
+
+    scanner.scanning = true;
+    assert.equal(scanner.setSettings({
+        ...scanner.settings,
+        signalThreshold: 20,
+        rdsTimeout: 15000,
+        localDistanceKm: 15,
+        dxDistanceKm: 120
+    }), true);
+    assert.strictEqual(scanner.settings, activeSettings);
+    assert.equal(activeSettings.signalThreshold, 20);
+    assert.equal(activeSettings.rdsTimeout, 15000);
+    assert.equal(activeSettings.localDistanceKm, 15);
+    assert.equal(activeSettings.dxDistanceKm, 120);
+});
+
 test('normalizes and bounds administrator hidden-station rules', () => {
     assert.deepEqual(normalizeHiddenRule({ type: 'station', frequency: '103.4001', pi: 'f211' }), {
         type: 'station', frequency: 103.4, pi: 'F211'

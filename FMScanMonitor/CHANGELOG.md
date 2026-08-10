@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.19
+
+- Preserve every administrator setting after closing and reopening the panel, whether the scanner is running or stopped.
+- Apply reception threshold, detected-station stop time, distance limits and public tuner timeout changes to the persistent engine without restarting the active scan.
+
 ## 0.9.18
 
 - Change the default reception threshold from 30 dBf to 20 dBf.

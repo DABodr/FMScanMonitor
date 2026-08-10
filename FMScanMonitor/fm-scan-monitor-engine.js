@@ -383,8 +383,10 @@ class FMScanMonitorEngine {
     }
 
     setSettings(settings) {
-        if (this.scanning) return false;
-        this.settings = sanitizeSettings(settings);
+        const nextSettings = sanitizeSettings(settings);
+        // Keep the object identity used by an active scan cycle so changes made
+        // from the settings dialog take effect without stopping the scanner.
+        Object.assign(this.settings, nextSettings);
         this.publish();
         return true;
     }

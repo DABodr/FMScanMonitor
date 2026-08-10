@@ -443,11 +443,7 @@ async function handleCommand(ws, message, client) {
         case 'settings':
             {
                 const settings = settingsForTuner(value.settings);
-                if (engine.scanning) {
-                    engine.setPublicControlTimeoutMinutes(settings.publicControlTimeoutMinutes);
-                } else {
-                    engine.setSettings(settings);
-                }
+                engine.setSettings(settings);
                 if (publicControlLeases.size) {
                     armPublicControlExpiry();
                     publish(engine.snapshot());

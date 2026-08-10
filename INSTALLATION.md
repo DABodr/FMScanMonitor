@@ -32,7 +32,7 @@ Then:
 1. Restart FM-DX Webserver.
 2. Sign in as administrator.
 3. Open **Administration > Plugins**.
-4. Enable **FM Scan Monitor by Aurel [v0.9.18]** and save.
+4. Enable **FM Scan Monitor by Aurel [v0.9.19]** and save.
 5. Restart the Webserver once more when enabling the plugin for the first time.
 6. Reload the receiver page. If necessary, hard-refresh the browser to discard cached JavaScript and CSS.
 
