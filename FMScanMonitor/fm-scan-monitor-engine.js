@@ -347,6 +347,7 @@ class FMScanMonitorEngine {
         this.log = log;
         this.rdsSampleInterval = boundedNumber(rdsSampleInterval, 1, 2000, RDS_SAMPLE_INTERVAL);
         this.results = new Map();
+        this.bandSurvey = new Map();
         this.settings = { ...DEFAULTS };
         this.scanning = false;
         this.paused = false;
@@ -382,7 +383,17 @@ class FMScanMonitorEngine {
             status: this.status,
             startedAt: this.startedAt,
             settings: { ...this.settings },
-            results: [...this.results.values()].map(item => ({ ...item }))
+            results: [...this.results.values()].map(item => ({ ...item })),
+            bandSurvey: [...this.bandSurvey.values()].map(item => ({
+                frequency: item.frequency,
+                currentSignal: item.currentSignal,
+                averageSignal: item.averageSignal,
+                minimumSignal: item.minimumSignal,
+                maximumSignal: item.maximumSignal,
+                samples: item.samples,
+                aboveThresholdSamples: item.aboveThresholdSamples,
+                lastMeasured: item.lastMeasured
+            }))
         };
     }
 
@@ -509,7 +520,32 @@ class FMScanMonitorEngine {
 
     clear() {
         this.results.clear();
+        this.bandSurvey.clear();
         this.publish();
+    }
+
+    recordBandSample(sample, signalThreshold = this.settings.signalThreshold) {
+        if (!sample || !Number.isFinite(sample.frequency) || !Number.isFinite(sample.signal)) return false;
+        const frequency = Number(sample.frequency.toFixed(3));
+        const key = frequency.toFixed(3);
+        const signal = Number(sample.signal);
+        const existing = this.bandSurvey.get(key);
+        const samples = (existing?.samples || 0) + 1;
+        const signalSum = (existing?.signalSum || 0) + signal;
+        const threshold = Number(signalThreshold);
+        const aboveThreshold = Number.isFinite(threshold) && signal >= threshold;
+        this.bandSurvey.set(key, {
+            frequency,
+            currentSignal: signal,
+            averageSignal: signalSum / samples,
+            minimumSignal: existing ? Math.min(existing.minimumSignal, signal) : signal,
+            maximumSignal: existing ? Math.max(existing.maximumSignal, signal) : signal,
+            samples,
+            signalSum,
+            aboveThresholdSamples: (existing?.aboveThresholdSamples || 0) + (aboveThreshold ? 1 : 0),
+            lastMeasured: new Date().toISOString()
+        });
+        return true;
     }
 
     async tune(frequency, options = {}) {
@@ -621,6 +657,7 @@ class FMScanMonitorEngine {
         if (confirmation.outcome !== 'complete') return confirmation.outcome;
         const initialSample = confirmation.sample;
         if (!initialSample) return 'complete';
+        this.recordBandSample(initialSample, cfg.signalThreshold);
         if (!Number.isFinite(initialSample.signal) || initialSample.signal < cfg.signalThreshold) return 'complete';
 
         this.status = `Station detected - waiting ${(cfg.rdsTimeout / 1000).toFixed(1)} s for data`;

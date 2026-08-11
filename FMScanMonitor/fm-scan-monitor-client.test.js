@@ -117,6 +117,30 @@ test('excludes hidden stations from PDF and CSV exports', () => {
     assert.doesNotMatch(clientSource, /'Detections', 'Hidden'/);
 });
 
+test('adds a complete band survey without turning quiet noise into No PS stations', () => {
+    assert.match(clientSource, /bandSurvey:\s*new Map\(\)/);
+    assert.match(clientSource, /Array\.isArray\(snapshot\.bandSurvey\)/);
+    assert.match(clientSource, /function fullBandSurveyRows\(\)[\s\S]*Quiet \/ low activity/);
+    assert.match(clientSource, /function addPdfBandSurveyPage\(documentPdf, rows, signalUnit = selectedSignalUnit\(\)\)/);
+    assert.match(clientSource, /const bandHeader = \['Frequency MHz', 'Activity', `Average signal \$\{reportSignalLabel\}`/);
+    assert.match(clientSource, /\['FM band activity survey'\]/);
+    const bandReportStart = clientSource.indexOf('function buildBandSurveyHtml(rows,');
+    const legacyReportStart = clientSource.indexOf('function buildLegacyPrintableReport', bandReportStart);
+    assert.ok(bandReportStart >= 0 && legacyReportStart > bandReportStart);
+    assert.doesNotMatch(clientSource.slice(bandReportStart, legacyReportStart), /No PS/);
+});
+
+test('exports PDF and CSV signal levels in the Webserver-selected unit', () => {
+    assert.match(clientSource, /localStorage\.getItem\('signalUnit'\)/);
+    assert.match(clientSource, /if \(unit === 'dbuv'\) return signal - 11\.25/);
+    assert.match(clientSource, /if \(unit === 'dbm'\) return signal - 120/);
+    assert.match(clientSource, /function signalUnitLabel[\s\S]*dBµV[\s\S]*dBm[\s\S]*dBf/);
+    assert.match(clientSource, /addPdfBandSurveyPage\(documentPdf, bandSurveyRows, reportSignalUnit\)/);
+    assert.match(clientSource, /addPdfSignalPages\(documentPdf, rows, reportSignalUnit\)/);
+    assert.match(clientSource, /`Signal \$\{reportSignalLabel\}`/);
+    assert.match(clientSource, /`Average signal \$\{reportSignalLabel\}`/);
+});
+
 test('fills failed topographic tiles from lower zoom parent tiles', () => {
     assert.match(clientSource, /function loadTopoParentTile\(request, cache\)/);
     assert.match(clientSource, /const maximumLevels = Math\.min\(3, request\.zoom\)/);

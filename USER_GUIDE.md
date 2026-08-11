@@ -43,8 +43,10 @@ Select the card or its chevron to expand the available city, site, full country,
 
 ### Exports
 
-- **CSV** downloads the currently filtered and sorted result set with detailed transmitter and estimated position fields.
-- **PDF** opens a full report preview with summary figures, topographic transmitter map, signal bars and station table.
+- **CSV** downloads the currently filtered and sorted station results, followed by a complete 87.5–108.0 MHz activity survey with average, minimum and maximum received levels.
+- **PDF** opens a full report preview with summary figures, topographic transmitter map, signal bars, station table and a colour-coded view of all 206 FM channels. Frequencies below the detection threshold appear only as quiet/low-activity measurements and never as false `No PS` stations.
+
+Both report formats use the signal unit selected in FM-DX Webserver settings at export time: `dBf`, `dBµV` or `dBm`. Changing the display unit does not alter the stored scan data or the scanner threshold.
 
 Hidden stations are never included in either export. Selecting **Hidden stations** therefore leaves nothing eligible to export until you return to a normal result view or restore a station.
 

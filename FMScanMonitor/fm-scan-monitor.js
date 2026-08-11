@@ -41,6 +41,7 @@
         settings: loadJson(SETTINGS_KEY, DEFAULTS),
         hidden: loadJson(HIDDEN_KEY, []),
         results: new Map(),
+        bandSurvey: new Map(),
         scanning: false,
         paused: false,
         pauseReason: null,
@@ -138,6 +139,30 @@
 
     function saveJson(key, value) {
         localStorage.setItem(key, JSON.stringify(value));
+    }
+
+    function selectedSignalUnit() {
+        const unit = String(localStorage.getItem('signalUnit') || 'dbf').toLowerCase();
+        return ['dbf', 'dbuv', 'dbm'].includes(unit) ? unit : 'dbf';
+    }
+
+    function signalUnitLabel(unit = selectedSignalUnit()) {
+        if (unit === 'dbuv') return 'dBµV';
+        if (unit === 'dbm') return 'dBm';
+        return 'dBf';
+    }
+
+    function convertedSignalValue(value, unit = selectedSignalUnit()) {
+        const signal = Number(value);
+        if (!Number.isFinite(signal)) return null;
+        if (unit === 'dbuv') return signal - 11.25;
+        if (unit === 'dbm') return signal - 120;
+        return signal;
+    }
+
+    function formattedSignalValue(value, unit = selectedSignalUnit(), decimals = 1) {
+        const converted = convertedSignalValue(value, unit);
+        return Number.isFinite(converted) ? converted.toFixed(decimals) : '—';
     }
 
     function isAdmin() {
@@ -263,7 +288,7 @@
         const link = document.createElement('link');
         link.id = `${PLUGIN_ID}-styles`;
         link.rel = 'stylesheet';
-        link.href = 'js/plugins/FMScanMonitor/fm-scan-monitor.css?v=0.9.23-2';
+        link.href = 'js/plugins/FMScanMonitor/fm-scan-monitor.css?v=0.9.25';
         document.head.appendChild(link);
     }
 
@@ -403,12 +428,12 @@
             return;
         }
         root.innerHTML = `
-            <button id="${PLUGIN_ID}-launcher" class="fsm-launcher" type="button" aria-label="Open FM Scan Monitor" title="FM Scan Monitor by Aurel v0.9.23">
+            <button id="${PLUGIN_ID}-launcher" class="fsm-launcher" type="button" aria-label="Open FM Scan Monitor" title="FM Scan Monitor by Aurel v0.9.25">
                 <i class="fa-solid fa-tower-broadcast" aria-hidden="true"></i><span>Scan</span>
             </button>
             <section id="${PLUGIN_ID}-panel" class="fsm-panel" aria-hidden="true" aria-label="FM Scan Monitor">
                 <header class="fsm-header">
-                    <div><strong>FM Scan Monitor</strong><small>by Aurel · v0.9.23 · ${admin ? 'Persistent administrator scanner' : 'Live scan results and tuner control'}</small></div>
+                    <div><strong>FM Scan Monitor</strong><small>by Aurel · v0.9.25 · ${admin ? 'Persistent administrator scanner' : 'Live scan results and tuner control'}</small></div>
                     <div class="fsm-header-actions">
                         <button id="${PLUGIN_ID}-settings-open" type="button" aria-label="Settings" ${admin ? '' : 'hidden'}><i class="fa-solid fa-gear"></i></button>
                         <button id="${PLUGIN_ID}-close" type="button" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
@@ -659,6 +684,22 @@
             };
             return [normalizedItem.key, normalizedItem];
         }));
+        const bandSurvey = Array.isArray(snapshot.bandSurvey) ? snapshot.bandSurvey : [];
+        state.bandSurvey = new Map(bandSurvey
+            .filter(item => item && Number.isFinite(Number(item.frequency)))
+            .map(item => {
+                const frequency = Number(Number(item.frequency).toFixed(3));
+                return [frequency.toFixed(3), {
+                    ...item,
+                    frequency,
+                    currentSignal: Number(item.currentSignal),
+                    averageSignal: Number(item.averageSignal),
+                    minimumSignal: Number(item.minimumSignal),
+                    maximumSignal: Number(item.maximumSignal),
+                    samples: Math.max(0, Number(item.samples) || 0),
+                    aboveThresholdSamples: Math.max(0, Number(item.aboveThresholdSamples) || 0)
+                }];
+            }));
         expandedResultKeys.forEach(key => {
             if (!state.results.has(key)) expandedResultKeys.delete(key);
         });
@@ -992,6 +1033,50 @@
 
     function exportableResultRows() {
         return activeResultRows().filter(item => !hiddenByRule(item));
+    }
+
+    function fullBandSurveyRows() {
+        const start = DEFAULTS.startFrequency;
+        const end = DEFAULTS.endFrequency;
+        const increment = DEFAULTS.step;
+        const steps = Math.min(10000, Math.max(0, Math.floor(((end - start) / increment) + 0.000001)));
+        const visibleStations = [...state.results.values()]
+            .filter(item => !hiddenByRule(item) && hasConfirmedRds(item));
+        const stationByFrequency = new Map(visibleStations.map(item => [Number(item.frequency).toFixed(3), item]));
+        const threshold = Number.isFinite(Number(state.settings.signalThreshold))
+            ? Number(state.settings.signalThreshold)
+            : DEFAULTS.signalThreshold;
+        return Array.from({ length: steps + 1 }, (_, index) => {
+            const frequency = Number((start + (index * increment)).toFixed(3));
+            const key = frequency.toFixed(3);
+            const measurement = state.bandSurvey.get(key) || null;
+            const measured = Boolean(measurement
+                && Number.isFinite(measurement.averageSignal)
+                && measurement.samples > 0);
+            const station = stationByFrequency.get(key) || null;
+            let activity = 'Not measured';
+            if (measured && station) activity = `Station: ${station.ps}`;
+            else if (measured && (measurement.aboveThresholdSamples > 0 || measurement.averageSignal >= threshold)) activity = 'Detected signal';
+            else if (measured) activity = 'Quiet / low activity';
+            const averageSignal = measured ? measurement.averageSignal : null;
+            return {
+                frequency,
+                measured,
+                activity,
+                station,
+                currentSignal: measured && Number.isFinite(measurement.currentSignal) ? measurement.currentSignal : averageSignal,
+                averageSignal,
+                minimumSignal: measured && Number.isFinite(measurement.minimumSignal) ? measurement.minimumSignal : averageSignal,
+                maximumSignal: measured && Number.isFinite(measurement.maximumSignal) ? measurement.maximumSignal : averageSignal,
+                samples: measured ? measurement.samples : 0,
+                aboveThresholdSamples: measured ? measurement.aboveThresholdSamples : 0,
+                lastMeasured: measured ? measurement.lastMeasured : null
+            };
+        });
+    }
+
+    function hasBandSurveyMeasurements(rows = fullBandSurveyRows()) {
+        return rows.some(item => item.measured);
     }
 
     function renderResults() {
@@ -1446,9 +1531,46 @@
         return '#16a34a';
     }
 
+    function bandSurveyTone(item) {
+        if (!item.measured) return 'unmeasured';
+        if (item.station || item.activity === 'Detected signal') return 'occupied';
+        const threshold = Number(state.settings.signalThreshold) || DEFAULTS.signalThreshold;
+        return item.averageSignal >= threshold * 0.65 ? 'medium' : 'quiet';
+    }
+
+    function quietestBandSurveyRows(rows) {
+        return rows
+            .filter(item => item.measured && !item.station && item.activity === 'Quiet / low activity')
+            .sort((left, right) => (left.averageSignal - right.averageSignal) || (left.frequency - right.frequency))
+            .slice(0, 10);
+    }
+
+    function buildBandSurveyHtml(rows, signalUnit = selectedSignalUnit()) {
+        const unitLabel = signalUnitLabel(signalUnit);
+        const measuredRows = rows.filter(item => item.measured);
+        const quietest = quietestBandSurveyRows(rows);
+        const cells = rows.map(item => `<div class="band-cell band-${bandSurveyTone(item)}" title="${escapeHtml(item.activity)}">
+            <strong>${item.frequency.toFixed(1)}</strong>
+            <span>${item.measured ? `${formattedSignalValue(item.averageSignal, signalUnit)} ${unitLabel}` : 'Not measured'}</span>
+        </div>`).join('');
+        const quietestText = quietest.length
+            ? quietest.map(item => `${item.frequency.toFixed(1)} MHz (${formattedSignalValue(item.averageSignal, signalUnit)} ${unitLabel})`).join(' · ')
+            : 'No quiet frequency has been measured yet.';
+        return `<section class="section page-break band-survey">
+            <h2>FM band activity survey</h2>
+            <p class="section-note">All ${rows.length} channels from ${rows[0]?.frequency.toFixed(1) || '87.5'} to ${rows[rows.length - 1]?.frequency.toFixed(1) || '108.0'} MHz. Values are received RF levels, not laboratory noise-floor measurements. Quiet frequencies are shown only as low activity, never as stations.</p>
+            <div class="band-summary"><b>Measured:</b> ${measuredRows.length} / ${rows.length}<br><b>Quietest measured channels:</b> ${escapeHtml(quietestText)}</div>
+            <div class="band-legend"><span class="band-quiet">Quiet / low activity</span><span class="band-medium">Moderate activity</span><span class="band-occupied">Detected signal / station</span><span class="band-unmeasured">Not measured</span></div>
+            <div class="band-grid">${cells}</div>
+        </section>`;
+    }
+
     function buildLegacyPrintableReport(existingWindow = null, suppliedRows = null, suppliedTopoMap = null) {
         const rows = suppliedRows || exportableResultRows();
-        if (!rows.length) return notify('No matching stations are available for the PDF report.');
+        const bandSurveyRows = fullBandSurveyRows();
+        const reportSignalUnit = selectedSignalUnit();
+        const reportSignalLabel = signalUnitLabel(reportSignalUnit);
+        if (!rows.length && !hasBandSurveyMeasurements(bandSurveyRows)) return notify('No station or band-survey measurement is available for the PDF report.');
         const reportWindow = existingWindow || window.open('', '_blank');
         if (!reportWindow) return notify('The PDF report window was blocked by the browser. Please allow pop-ups and try again.');
 
@@ -1478,12 +1600,12 @@
         const highlights = [
             closest ? `<div><span>Closest transmitter</span><strong>${escapeHtml(closest.transmitterSite || closest.ps || `${closest.frequency.toFixed(3)} MHz`)}</strong><small>${closest.distanceKm.toFixed(0)} km</small></div>` : '',
             farthest ? `<div><span>Farthest transmitter</span><strong>${escapeHtml(farthest.transmitterSite || farthest.ps || `${farthest.frequency.toFixed(3)} MHz`)}</strong><small>${farthest.distanceKm.toFixed(0)} km</small></div>` : '',
-            strongest ? `<div><span>Strongest current signal</span><strong>${escapeHtml(strongest.ps || `${strongest.frequency.toFixed(3)} MHz`)}</strong><small>${strongest.signal.toFixed(1)} dBf</small></div>` : ''
+            strongest ? `<div><span>Strongest current signal</span><strong>${escapeHtml(strongest.ps || `${strongest.frequency.toFixed(3)} MHz`)}</strong><small>${formattedSignalValue(strongest.signal, reportSignalUnit)} ${reportSignalLabel}</small></div>` : ''
         ].filter(Boolean).join('');
 
         const chartRows = [...signalRows].sort((a, b) => a.frequency - b.frequency).map(item => {
             const width = Math.max(1, Math.min(100, item.signal));
-            return `<div class="signal-row"><span class="signal-label">${item.frequency.toFixed(3)} · ${escapeHtml(item.ps || 'No PS')}</span><span class="signal-track"><i style="width:${width}%;background:${signalReportColor(item.signal)}"></i></span><strong>${item.signal.toFixed(1)} dBf</strong><small>Best ${Number.isFinite(item.bestSignal) ? item.bestSignal.toFixed(1) : '—'}</small></div>`;
+            return `<div class="signal-row"><span class="signal-label">${item.frequency.toFixed(3)} · ${escapeHtml(item.ps || 'No PS')}</span><span class="signal-track"><i style="width:${width}%;background:${signalReportColor(item.signal)}"></i></span><strong>${formattedSignalValue(item.signal, reportSignalUnit)} ${reportSignalLabel}</strong><small>Best ${formattedSignalValue(item.bestSignal, reportSignalUnit)}</small></div>`;
         }).join('');
 
         const siteLegend = reportMap.sites.length ? `<table class="site-table"><thead><tr><th>#</th><th>Transmitter location</th><th>Stations</th><th>Distance / azimuth</th><th>ERP / polarization</th><th>Estimated coordinates</th></tr></thead><tbody>${reportMap.sites.map((site, index) => `<tr><td><b>${index + 1}</b></td><td>${escapeHtml(site.site)}${site.country ? `<br><small>${escapeHtml(transmitterCountryName(site.country))}</small>` : ''}</td><td>${escapeHtml([...site.stations].join(', ') || '—')}</td><td>${Number.isFinite(site.distanceKm) ? `${site.distanceKm.toFixed(0)} km` : '—'} / ${Number.isFinite(site.azimuthDeg) ? `${site.azimuthDeg.toFixed(0)}°` : '—'}</td><td>${Number.isFinite(site.powerKw) ? `${site.powerKw} kW` : '—'} / ${escapeHtml(site.polarization || '—')}</td><td>${site.latitude.toFixed(4)}, ${site.longitude.toFixed(4)}</td></tr>`).join('')}</tbody></table>` : '';
@@ -1495,7 +1617,7 @@
                 <td>${escapeHtml(item.ps || 'No PS')}<br><small>PI ${escapeHtml(item.pi || '----')}</small></td>
                 <td>${escapeHtml(site)}${item.transmitterName ? `<br><small>${escapeHtml(item.transmitterName)}</small>` : ''}</td>
                 <td>${Number.isFinite(item.distanceKm) ? `${item.distanceKm.toFixed(0)} km` : '—'}<br><small>${Number.isFinite(item.azimuthDeg) ? `${item.azimuthDeg.toFixed(0)}°` : 'Azimuth —'}</small></td>
-                <td>${Number.isFinite(item.signal) ? item.signal.toFixed(1) : '—'} dBf<br><small>Best ${Number.isFinite(item.bestSignal) ? item.bestSignal.toFixed(1) : '—'}</small></td>
+                <td>${formattedSignalValue(item.signal, reportSignalUnit)} ${reportSignalLabel}<br><small>Best ${formattedSignalValue(item.bestSignal, reportSignalUnit)}</small></td>
                 <td>${Number.isFinite(item.transmitterPowerKw) ? `${item.transmitterPowerKw} kW` : '—'}<br><small>${escapeHtml(item.transmitterPolarization || 'Pol. —')}</small></td>
                 <td>${item.detections ?? 0}</td>
                 <td>${escapeHtml(reportDate(item.lastSeen))}</td>
@@ -1504,15 +1626,17 @@
 
         const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title><style>
             @page{size:A4 landscape;margin:10mm}*{box-sizing:border-box}body{margin:0;color:#172033;background:#fff;font:10.5px/1.35 Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}h1,h2,p{margin:0}.print-help{position:sticky;top:0;z-index:10;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;background:#172033;color:#fff;font-size:13px}.print-actions{display:flex;gap:8px}.print-help button{border:0;border-radius:8px;padding:9px 14px;background:#1597c5;color:#fff;font-weight:700;cursor:pointer}.print-help button.secondary{background:#ffffff1c}.report{max-width:1120px;margin:0 auto;padding:18px}.report-header{display:flex;justify-content:space-between;gap:20px;padding-bottom:14px;border-bottom:3px solid #1597c5}.report-header h1{font-size:24px}.report-header p,.report-header aside{color:#5b6475}.report-header aside{text-align:right}.summary{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:14px 0}.summary div,.highlights div{padding:10px;border:1px solid #d9e0ea;border-radius:9px;background:#f7f9fc}.summary span,.highlights span{display:block;color:#647084;font-size:9px;text-transform:uppercase;letter-spacing:.04em}.summary strong{display:block;margin-top:4px;font-size:20px;color:#117ea5}.highlights{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px}.highlights strong,.highlights small{display:block;margin-top:3px}.highlights strong{font-size:13px}.section{margin-top:17px}.section h2{margin-bottom:8px;font-size:16px;color:#26364d}.section-note{margin:-4px 0 8px;color:#667085}.tx-map{display:block;width:100%;height:auto;border:1px solid #cdd6e2;border-radius:10px}.map-background{fill:#f3f8fc;stroke:#b9c8d8}.map-grid{stroke:#dce6ef;stroke-width:1}.map-links{stroke:#65a9c3;stroke-width:1.5;stroke-dasharray:5 4;opacity:.7}.map-markers circle{fill:#167fa7;stroke:#fff;stroke-width:2}.map-markers text{fill:#fff;font-weight:700;font-size:10px;text-anchor:middle}.map-receiver circle:first-child{fill:#ef4444;stroke:#fff;stroke-width:3}.map-receiver circle:nth-child(2){fill:#fff}.map-receiver text{fill:#9f1239;font-size:13px;font-weight:700}.map-north line,.map-north path{stroke:#26364d;fill:#26364d;stroke-width:2}.map-north text{fill:#26364d;font-weight:700;text-anchor:middle}.map-unavailable{padding:30px;border:1px dashed #d59b22;border-radius:10px;background:#fffbeb;color:#8a5a08;text-align:center}.signal-chart{columns:2;column-gap:18px}.signal-row{break-inside:avoid;display:grid;grid-template-columns:142px minmax(80px,1fr) 56px 58px;align-items:center;gap:7px;min-height:21px;padding:3px 0;border-bottom:1px solid #edf0f4}.signal-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.signal-track{height:8px;border-radius:5px;background:#e6ebf1;overflow:hidden}.signal-track i{display:block;height:100%;border-radius:5px}.signal-row strong{text-align:right}.signal-row small{color:#697386}.site-table,.details-table{width:100%;border-collapse:collapse;table-layout:fixed}.site-table th,.site-table td,.details-table th,.details-table td{padding:6px;border:1px solid #dce2ea;vertical-align:top;text-align:left;overflow-wrap:anywhere}.site-table th,.details-table th{background:#2f455f;color:#fff;font-size:9px;text-transform:uppercase}.site-table tbody tr:nth-child(even),.details-table tbody tr:nth-child(even){background:#f7f9fc}.site-table small,.details-table small{color:#697386}.site-table th:nth-child(1){width:4%}.site-table th:nth-child(4),.site-table th:nth-child(5),.site-table th:nth-child(6){width:16%}.details-table th:nth-child(1){width:8%}.details-table th:nth-child(2){width:12%}.details-table th:nth-child(3){width:25%}.details-table th:nth-child(4),.details-table th:nth-child(5),.details-table th:nth-child(6){width:12%}.details-table th:nth-child(7){width:7%}.details-table th:nth-child(8){width:12%}tr{break-inside:avoid}.page-break{break-before:page}.report-footer{margin-top:18px;padding-top:8px;border-top:1px solid #dce2ea;color:#697386;font-size:9px}@media(max-width:700px){.print-help{align-items:flex-start;flex-direction:column}.print-actions{width:100%}.print-help button{flex:1;padding:9px 8px}.report{padding:12px}.report-header{flex-direction:column}.report-header aside{text-align:left}.summary{grid-template-columns:repeat(2,1fr)}.highlights{grid-template-columns:1fr}.signal-chart{columns:1}.site-table,.details-table{min-width:860px}.section{overflow-x:auto}}@media print{.no-print{display:none!important}.report{max-width:none;padding:0}.page-break{break-before:page}}
+            .band-summary{margin:8px 0;padding:9px 11px;border:1px solid #d9e0ea;border-radius:8px;background:#f7f9fc}.band-legend{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.band-legend span{padding:4px 8px;border-radius:6px;border:1px solid #cbd5e1}.band-grid{display:grid;grid-template-columns:repeat(10,1fr);gap:3px}.band-cell{min-height:33px;padding:4px;border:1px solid #cbd5e1;border-radius:5px}.band-cell strong,.band-cell span{display:block}.band-cell span{font-size:8px}.band-quiet{background:#dcfce7}.band-medium{background:#fef3c7}.band-occupied{background:#fee2e2}.band-unmeasured{background:#eef2f7;color:#667085}@media(max-width:700px){.band-grid{grid-template-columns:repeat(5,1fr)}}@media print{.band-grid{grid-template-columns:repeat(10,1fr)}.band-cell{min-height:26px;padding:2px 4px}}
         </style></head><body>
             <div class="print-help no-print"><span><b>FM Scan Monitor by Aurel</b> · Full preview compatible with iPhone and iPad</span><div class="print-actions"><button class="secondary" type="button" onclick="window.close()">Close</button><button type="button" onclick="window.print()">Share / save as PDF</button></div></div>
             <main class="report">
                 <header class="report-header"><div><h1>FM Scan Monitor</h1><p>by Aurel · Detailed FM reception report</p></div><aside>Generated on ${escapeHtml(reportDate(generatedAt))}<br>Scan started: ${escapeHtml(reportDate(state.startedAt))}<br>Last reception: ${escapeHtml(reportDate(lastReceived))}</aside></header>
                 <section class="summary"><div><span>Exported stations</span><strong>${rows.length}</strong></div><div><span>Stations with RDS</span><strong>${rdsCount}</strong></div><div><span>Identified results</span><strong>${knownRows.length}</strong></div><div><span>Mapped locations</span><strong>${reportMap.sites.length}</strong></div><div><span>Scan cycles</span><strong>${state.cycles}</strong></div></section>
                 <section class="highlights">${highlights || '<div><span>Information</span><strong>No identified transmitter</strong></div>'}</section>
-                <p class="section-note"><b>Exported view:</b> ${escapeHtml(filterLabel)} · <b>Sort:</b> ${escapeHtml(sortLabel)} · <b>Minimum distance:</b> ${state.minimumDistanceKm || 0} km</p>
+                <p class="section-note"><b>Exported view:</b> ${escapeHtml(filterLabel)} · <b>Sort:</b> ${escapeHtml(sortLabel)} · <b>Minimum distance:</b> ${state.minimumDistanceKm || 0} km · <b>Signal unit:</b> ${reportSignalLabel}</p>
                 <section class="section"><h2>Map of all identified transmitters</h2><p class="section-note">Positions are estimated from the receiver QTH, distance and azimuth provided by the Webserver.</p>${reportMap.html}</section>
                 ${siteLegend ? `<section class="section"><h2>Locations shown on the map</h2>${siteLegend}</section>` : ''}
+                ${buildBandSurveyHtml(bandSurveyRows, reportSignalUnit)}
                 <section class="section page-break"><h2>Received signal levels</h2><p class="section-note">Bars are sorted by frequency. The main value is the current signal; “Best” is the best stored level.</p><div class="signal-chart">${chartRows}</div></section>
                 <section class="section page-break"><h2>Detailed station and transmitter list</h2><table class="details-table"><thead><tr><th>Frequency</th><th>Station / PI</th><th>Transmitter location</th><th>Distance</th><th>Signal</th><th>ERP / pol.</th><th>Detections</th><th>Last reception</th></tr></thead><tbody>${detailRows}</tbody></table></section>
                 <footer class="report-footer">Report generated locally with FM Scan Monitor by Aurel. No result was sent to an external service.</footer>
@@ -1923,7 +2047,8 @@
         });
     }
 
-    function addPdfSignalPages(documentPdf, rows) {
+    function addPdfSignalPages(documentPdf, rows, signalUnit = selectedSignalUnit()) {
+        const unitLabel = signalUnitLabel(signalUnit);
         const signalRows = rows.filter(item => Number.isFinite(item.signal)).sort((a, b) => a.frequency - b.frequency);
         if (!signalRows.length) return;
         const rowsPerColumn = 28;
@@ -1947,17 +2072,102 @@
                 documentPdf.setFillColor(...color);
                 documentPdf.roundedRect(x + 45, y + 1.1, barWidth, 2.8, 1.2, 1.2, 'F');
                 documentPdf.setFont('helvetica', 'bold');
-                documentPdf.text(`${item.signal.toFixed(1)} dBf`, x + 102, y + 3.3);
+                documentPdf.text(`${formattedSignalValue(item.signal, signalUnit)} ${unitLabel}`, x + 102, y + 3.3);
                 documentPdf.setFont('helvetica', 'normal');
                 documentPdf.setTextColor(98, 110, 126);
-                documentPdf.text(`Best ${Number.isFinite(item.bestSignal) ? item.bestSignal.toFixed(1) : '-'}`, x + 119, y + 3.3);
+                documentPdf.text(`Best ${formattedSignalValue(item.bestSignal, signalUnit)}`, x + 119, y + 3.3);
             });
         }
     }
 
+    function addPdfBandSurveyPage(documentPdf, rows, signalUnit = selectedSignalUnit()) {
+        if (!rows.length || !hasBandSurveyMeasurements(rows)) return;
+        const unitLabel = signalUnitLabel(signalUnit);
+        documentPdf.addPage('a4', 'landscape');
+        addPdfSectionHeader(
+            documentPdf,
+            'FM band activity survey',
+            'Received RF levels across the complete band. Quiet measurements are shown as low activity, never as stations.'
+        );
+        const measuredRows = rows.filter(item => item.measured);
+        const quietest = quietestBandSurveyRows(rows);
+        documentPdf.setFillColor(247, 249, 252);
+        documentPdf.setDrawColor(217, 224, 234);
+        documentPdf.roundedRect(12, 28, 273, 16, 2, 2, 'FD');
+        documentPdf.setFont('helvetica', 'bold');
+        documentPdf.setFontSize(8.5);
+        documentPdf.setTextColor(39, 49, 65);
+        documentPdf.text(`Measured channels: ${measuredRows.length} / ${rows.length}`, 15, 33);
+        documentPdf.setFont('helvetica', 'normal');
+        documentPdf.setFontSize(7.3);
+        const quietestLabels = quietest.map(item => `${item.frequency.toFixed(1)} (${formattedSignalValue(item.averageSignal, signalUnit)} ${unitLabel})`);
+        const quietestLines = quietestLabels.length
+            ? [quietestLabels.slice(0, 5).join('  ·  '), quietestLabels.slice(5).join('  ·  ')].filter(Boolean)
+            : ['No quiet frequency has been measured yet.'];
+        quietestLines.forEach((line, index) => {
+            const prefix = index === 0 ? 'Quietest measured channels: ' : '';
+            documentPdf.text(pdfShortText(documentPdf, `${prefix}${line}`, 265), 15, 37.5 + (index * 3.4));
+        });
+
+        const legend = [
+            ['quiet', 'Quiet / low activity', [220, 252, 231]],
+            ['medium', 'Moderate activity', [254, 243, 199]],
+            ['occupied', 'Detected signal / station', [254, 226, 226]],
+            ['unmeasured', 'Not measured', [238, 242, 247]]
+        ];
+        let legendX = 13;
+        legend.forEach(([, label, color]) => {
+            documentPdf.setFillColor(...color);
+            documentPdf.setDrawColor(203, 213, 225);
+            documentPdf.roundedRect(legendX, 46, 4, 4, 0.7, 0.7, 'FD');
+            documentPdf.setFont('helvetica', 'normal');
+            documentPdf.setFontSize(7);
+            documentPdf.setTextColor(72, 84, 101);
+            documentPdf.text(label, legendX + 5.5, 49.1);
+            legendX += documentPdf.getTextWidth(label) + 13;
+        });
+
+        const columns = 10;
+        const gap = 1.2;
+        const cellWidth = (273 - ((columns - 1) * gap)) / columns;
+        const cellHeight = 6.7;
+        const gridTop = 53;
+        const colors = {
+            quiet: [220, 252, 231],
+            medium: [254, 243, 199],
+            occupied: [254, 226, 226],
+            unmeasured: [238, 242, 247]
+        };
+        rows.forEach((item, index) => {
+            const column = index % columns;
+            const row = Math.floor(index / columns);
+            const x = 12 + (column * (cellWidth + gap));
+            const y = gridTop + (row * cellHeight);
+            documentPdf.setFillColor(...colors[bandSurveyTone(item)]);
+            documentPdf.setDrawColor(203, 213, 225);
+            documentPdf.roundedRect(x, y, cellWidth, cellHeight - 0.7, 0.8, 0.8, 'FD');
+            documentPdf.setFont('helvetica', 'bold');
+            documentPdf.setFontSize(6.8);
+            documentPdf.setTextColor(35, 49, 66);
+            documentPdf.text(item.frequency.toFixed(1), x + 1.1, y + 2.6);
+            documentPdf.setFont('helvetica', 'normal');
+            documentPdf.setFontSize(6.1);
+            documentPdf.setTextColor(77, 91, 109);
+            documentPdf.text(item.measured ? `${formattedSignalValue(item.averageSignal, signalUnit)} ${unitLabel}` : 'Not measured', x + 1.1, y + 5.1);
+            if (item.station) {
+                documentPdf.setFont('helvetica', 'bold');
+                documentPdf.setTextColor(153, 27, 27);
+                documentPdf.text('S', x + cellWidth - 2.2, y + 2.6);
+            }
+        });
+    }
+
     async function exportPdfReport() {
         const rows = exportableResultRows();
-        if (!rows.length) return notify('No matching stations are available for the PDF report.');
+        const bandSurveyRows = fullBandSurveyRows();
+        const reportSignalUnit = selectedSignalUnit();
+        const reportSignalLabel = signalUnitLabel(reportSignalUnit);
+        if (!rows.length && !hasBandSurveyMeasurements(bandSurveyRows)) return notify('No station or band-survey measurement is available for the PDF report.');
         const previewWindow = window.open('', '_blank');
         if (!previewWindow) return notify('The PDF preview was blocked by the browser. Please allow pop-ups and try again.');
         previewWindow.document.open();
@@ -1993,7 +2203,7 @@
                 title: 'FM Scan Monitor - Detailed FM reception report',
                 subject: 'Received FM stations and transmitters',
                 author: 'Aurel',
-                creator: 'FM Scan Monitor by Aurel 0.9.23'
+                creator: 'FM Scan Monitor by Aurel 0.9.25'
             });
             documentPdf.setFont('helvetica', 'bold');
             documentPdf.setFontSize(20);
@@ -2034,7 +2244,7 @@
             const highlights = [
                 ['Closest', closest ? `${closest.transmitterSite || closest.ps || closest.frequency.toFixed(3)} - ${closest.distanceKm.toFixed(0)} km` : '-'],
                 ['Farthest', farthest ? `${farthest.transmitterSite || farthest.ps || farthest.frequency.toFixed(3)} - ${farthest.distanceKm.toFixed(0)} km` : '-'],
-                ['Strongest current signal', strongest ? `${strongest.ps || strongest.frequency.toFixed(3)} - ${strongest.signal.toFixed(1)} dBf` : '-']
+                ['Strongest current signal', strongest ? `${strongest.ps || strongest.frequency.toFixed(3)} - ${formattedSignalValue(strongest.signal, reportSignalUnit)} ${reportSignalLabel}` : '-']
             ];
             highlights.forEach((highlight, index) => {
                 const x = 12 + (index * 91);
@@ -2068,7 +2278,7 @@
             documentPdf.setFont('helvetica', 'normal');
             documentPdf.setFontSize(7.5);
             documentPdf.setTextColor(91, 103, 120);
-            documentPdf.text(pdfShortText(documentPdf, `View: ${filterLabel} | Sort: ${sortLabel} | Minimum distance: ${state.minimumDistanceKm || 0} km`, 273), 12, 198);
+            documentPdf.text(pdfShortText(documentPdf, `View: ${filterLabel} | Sort: ${sortLabel} | Minimum distance: ${state.minimumDistanceKm || 0} km | Signal unit: ${reportSignalLabel}`, 273), 12, 198);
 
             const siteColumns = [
                 { label: '#', width: 10, bold: true, value: (_, index) => index + 1 },
@@ -2079,14 +2289,15 @@
                 { label: 'Estimated coordinates', width: 55, value: site => `${site.latitude.toFixed(5)}\n${site.longitude.toFixed(5)}` }
             ];
             addPdfTablePages(documentPdf, 'Locations shown on the map', 'Coordinates are estimated from the receiver QTH, distance and azimuth.', siteColumns, topoMap.sites);
-            addPdfSignalPages(documentPdf, rows);
+            addPdfBandSurveyPage(documentPdf, bandSurveyRows, reportSignalUnit);
+            addPdfSignalPages(documentPdf, rows, reportSignalUnit);
 
             const detailColumns = [
                 { label: 'Frequency', width: 20, bold: true, value: item => item.frequency.toFixed(3) },
                 { label: 'Station / PI', width: 31, bold: true, value: item => `${item.ps || 'No PS'}\n${item.pi || '----'}` },
                 { label: 'Transmitter location', width: 62, value: item => `${item.transmitterSite || 'Unidentified'}\n${item.transmitterCountry ? transmitterCountryName(item.transmitterCountry) : (item.transmitterName || '')}` },
                 { label: 'Distance / azimuth', width: 30, value: item => `${Number.isFinite(item.distanceKm) ? `${item.distanceKm.toFixed(0)} km` : '-'}\n${Number.isFinite(item.azimuthDeg) ? `${item.azimuthDeg.toFixed(0)}°` : '-'}` },
-                { label: 'Signal / Best', width: 29, value: item => `${Number.isFinite(item.signal) ? item.signal.toFixed(1) : '-'} dBf\n${Number.isFinite(item.bestSignal) ? item.bestSignal.toFixed(1) : '-'}` },
+                { label: `Signal / Best (${reportSignalLabel})`, width: 29, value: item => `${formattedSignalValue(item.signal, reportSignalUnit)}\n${formattedSignalValue(item.bestSignal, reportSignalUnit)}` },
                 { label: 'ERP / pol.', width: 27, value: item => `${Number.isFinite(item.transmitterPowerKw) ? `${item.transmitterPowerKw} kW` : '-'}\n${item.transmitterPolarization || '-'}` },
                 { label: 'Detections', width: 18, value: item => item.detections ?? 0 },
                 { label: 'Last reception', width: 48, value: item => reportDate(item.lastSeen) }
@@ -2101,7 +2312,7 @@
                 documentPdf.setFont('helvetica', 'normal');
                 documentPdf.setFontSize(7);
                 documentPdf.setTextColor(103, 114, 129);
-                documentPdf.text('FM Scan Monitor by Aurel 0.9.23 - Report generated locally', 12, 207);
+                documentPdf.text('FM Scan Monitor by Aurel 0.9.25 - Report generated locally', 12, 207);
                 documentPdf.text(`${page} / ${pageCount}`, 285, 207, { align: 'right' });
             }
             const pdfBlob = documentPdf.output('blob');
@@ -2127,9 +2338,29 @@
     }
 
     function exportCsv() {
-        const header = ['Frequency MHz', 'PI', 'PS', 'Transmitter', 'Transmitter site', 'Country', 'Distance km', 'Azimuth deg', 'ERP kW', 'Polarization', 'Transmitter latitude (estimated)', 'Transmitter longitude (estimated)', 'Signal dBf', 'Best signal dBf', 'Stereo', 'RDS', 'First seen', 'Last seen', 'Detections'];
-        const rows = exportableResultRows().map(item => [item.frequency.toFixed(3), item.pi, item.ps, item.transmitterName, item.transmitterSite, item.transmitterCountry, Number.isFinite(item.distanceKm) ? item.distanceKm : '', Number.isFinite(item.azimuthDeg) ? item.azimuthDeg : '', Number.isFinite(item.transmitterPowerKw) ? item.transmitterPowerKw : '', item.transmitterPolarization, Number.isFinite(item.transmitterLatitude) ? item.transmitterLatitude : '', Number.isFinite(item.transmitterLongitude) ? item.transmitterLongitude : '', item.signal, item.bestSignal, item.stereo, item.rds, item.firstSeen, item.lastSeen, item.detections]);
-        const csv = [header, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
+        const reportSignalUnit = selectedSignalUnit();
+        const reportSignalLabel = signalUnitLabel(reportSignalUnit);
+        const csvSignal = value => {
+            const converted = convertedSignalValue(value, reportSignalUnit);
+            return Number.isFinite(converted) ? converted.toFixed(2) : '';
+        };
+        const header = ['Frequency MHz', 'PI', 'PS', 'Transmitter', 'Transmitter site', 'Country', 'Distance km', 'Azimuth deg', 'ERP kW', 'Polarization', 'Transmitter latitude (estimated)', 'Transmitter longitude (estimated)', `Signal ${reportSignalLabel}`, `Best signal ${reportSignalLabel}`, 'Stereo', 'RDS', 'First seen', 'Last seen', 'Detections'];
+        const rows = exportableResultRows().map(item => [item.frequency.toFixed(3), item.pi, item.ps, item.transmitterName, item.transmitterSite, item.transmitterCountry, Number.isFinite(item.distanceKm) ? item.distanceKm : '', Number.isFinite(item.azimuthDeg) ? item.azimuthDeg : '', Number.isFinite(item.transmitterPowerKw) ? item.transmitterPowerKw : '', item.transmitterPolarization, Number.isFinite(item.transmitterLatitude) ? item.transmitterLatitude : '', Number.isFinite(item.transmitterLongitude) ? item.transmitterLongitude : '', csvSignal(item.signal), csvSignal(item.bestSignal), item.stereo, item.rds, item.firstSeen, item.lastSeen, item.detections]);
+        const bandHeader = ['Frequency MHz', 'Activity', `Average signal ${reportSignalLabel}`, `Minimum signal ${reportSignalLabel}`, `Maximum signal ${reportSignalLabel}`, `Latest signal ${reportSignalLabel}`, 'Samples', 'Above-threshold samples', 'Last measured'];
+        const bandRows = fullBandSurveyRows().map(item => [
+            item.frequency.toFixed(3),
+            item.activity,
+            item.measured ? csvSignal(item.averageSignal) : '',
+            item.measured ? csvSignal(item.minimumSignal) : '',
+            item.measured ? csvSignal(item.maximumSignal) : '',
+            item.measured ? csvSignal(item.currentSignal) : '',
+            item.samples,
+            item.aboveThresholdSamples,
+            item.lastMeasured || ''
+        ]);
+        const csv = [header, ...rows, [], ['FM band activity survey'], bandHeader, ...bandRows]
+            .map(row => row.map(csvCell).join(','))
+            .join('\r\n');
         const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' }));
         const anchor = document.createElement('a');
         anchor.href = url;

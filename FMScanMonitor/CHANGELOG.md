@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.9.25
+
+- Generate desktop, iPhone and iPad PDF reports in the signal unit selected in FM-DX Webserver settings.
+- Apply the Webserver's exact conversions: `dBµV = dBf - 11.25` and `dBm = dBf - 120`.
+- Convert station signal levels, best levels, strongest-station highlights, full-band measurements and quietest-frequency summaries consistently.
+- Use the selected unit in CSV headers and convert every station and band-survey value while keeping the scanner's stored measurements unchanged in dBf.
+
+## 0.9.24
+
+- Record the received RF level separately at every scanned 0.1 MHz channel, including measurements below the station-detection threshold.
+- Add a complete 87.5–108.0 MHz activity survey to desktop and iPhone/iPad reports, with measured-channel coverage, colour-coded activity and the ten quietest measured channels.
+- Add average, minimum, maximum, latest level and sample count for all 206 FM channels to the CSV report.
+- Keep low-level noise out of the received-station list and label it only as `Quiet / low activity`; it never creates a `No PS` station.
+- Clear the band survey together with the existing received-station results.
+
 ## 0.9.23
 
 - Replace the stopped administrator control with a clear **Resume scan** action.

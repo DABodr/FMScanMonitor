@@ -2,7 +2,7 @@
 
 **FM Scan Monitor by Aurel** is a standalone desktop and mobile FM band scanner, reception logger and reporting plugin for [FM-DX Webserver](https://github.com/NoobishSVK/fm-dx-webserver).
 
-[![Version](https://img.shields.io/badge/version-0.9.23-2ea44f)](https://github.com/DABodr/FMScanMonitor/releases)
+[![Version](https://img.shields.io/badge/version-0.9.25-2ea44f)](https://github.com/DABodr/FMScanMonitor/releases)
 [![Tests](https://github.com/DABodr/FMScanMonitor/actions/workflows/test.yml/badge.svg)](https://github.com/DABodr/FMScanMonitor/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
@@ -17,7 +17,7 @@
   </tr>
 </table>
 
-*FM Scan Monitor 0.9.23 — persistent FM scanning, reception monitoring and shared results for desktop and mobile browsers.*
+*FM Scan Monitor 0.9.25 — persistent FM scanning, reception monitoring and shared results for desktop and mobile browsers.*
 
 It runs beside the Webserver's existing features and uses its public plugin interfaces. It does **not** modify the FM-DX Webserver core and does not require the Highpoint2000 Scanner plugin at runtime.
 
@@ -32,13 +32,13 @@ It runs beside the Webserver's existing features and uses its public plugin inte
 - Frequency, PI, PS, signal, reception time, transmitter city/country, distance, ERP, polarization and azimuth data when supplied by the Webserver.
 - Configurable `LOC`, `DIST` and `DX` distance classes, plus filters and sorting by frequency, distance, signal or reception time.
 - Expandable station details, direct Tune, administrator-only Hide actions and a dedicated Hidden stations view; shared hidden rules remove the same results from visitor lists and reports.
-- CSV export and a complete PDF report with summary, signal bars, transmitter table and resilient topographic map tile recovery; hidden stations are excluded from both formats.
+- CSV export and a complete PDF report with summary, signal bars, transmitter table, resilient topographic map tile recovery and a 206-channel activity survey for finding the quietest measured FM frequencies; reports automatically use the Webserver-selected `dBf`, `dBµV` or `dBm` unit, and hidden stations are excluded from both formats.
 - Password-free public tuner handover: a visitor can pause a continuous scan, use the tuner for a limited time, then release it. Disconnect and timeout recovery resume the scan automatically.
 - Compact live status and `Pause & tune` / `Release tuner` action inside the Webserver's existing Frequency card, with no replacement of the normal tuning arrows.
 - Mutual exclusion with Highpoint Scanner: FM Scan Monitor stops it before starting, pauses when Highpoint takes control and resumes after Highpoint releases the tuner.
 - Windows, Linux and Raspberry Pi OS support.
 
-Current release: **0.9.23**. See the [changelog](FMScanMonitor/CHANGELOG.md) for the complete history.
+Current release: **0.9.25**. See the [changelog](FMScanMonitor/CHANGELOG.md) for the complete history.
 
 ## Install
 
@@ -59,7 +59,7 @@ plugins/
 2. Copy `FMScanMonitorPlugin.js` and the complete `FMScanMonitor` directory into the FM-DX Webserver `plugins` directory.
 3. Restart FM-DX Webserver.
 4. Sign in as administrator and open **Administration > Plugins**.
-5. Enable **FM Scan Monitor by Aurel [v0.9.23]**, save, and restart the Webserver once more.
+5. Enable **FM Scan Monitor by Aurel [v0.9.25]**, save, and restart the Webserver once more.
 6. Reload the receiver page. Use a hard refresh if an older version was previously installed.
 
 For Updater installation, upgrades, platform notes and exact paths, read the [installation guide](INSTALLATION.md).

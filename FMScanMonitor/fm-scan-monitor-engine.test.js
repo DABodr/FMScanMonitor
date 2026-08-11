@@ -267,6 +267,46 @@ test('waits for a slower tuner to confirm the requested frequency before measuri
     assert.equal(scanner.results.get('106.000|-').signal, 55);
 });
 
+test('keeps sub-threshold band measurements separate from station results', async () => {
+    const signals = [8, 12];
+    let telemetryReads = 0;
+    const scanner = new FMScanMonitorEngine({
+        sendCommand: async () => true,
+        readTelemetry: async () => ({
+            freq: 99.0,
+            sig: signals[Math.min(telemetryReads++, signals.length - 1)],
+            pi: '',
+            ps: '',
+            rds: false,
+            st: false
+        }),
+        publish: () => {}
+    });
+    const settings = {
+        step: 0.1,
+        tuningDelay: 100,
+        signalThreshold: 20,
+        rdsTimeout: 0
+    };
+
+    assert.equal(await scanner.scanFrequency(99.0, settings), 'complete');
+    assert.equal(await scanner.scanFrequency(99.0, settings), 'complete');
+    assert.equal(scanner.results.size, 0);
+    assert.deepEqual(scanner.snapshot().bandSurvey, [{
+        frequency: 99,
+        currentSignal: 12,
+        averageSignal: 10,
+        minimumSignal: 8,
+        maximumSignal: 12,
+        samples: 2,
+        aboveThresholdSamples: 0,
+        lastMeasured: scanner.snapshot().bandSurvey[0].lastMeasured
+    }]);
+
+    scanner.clear();
+    assert.equal(scanner.snapshot().bandSurvey.length, 0);
+});
+
 test('pauses without ending a continuous scan and retries the interrupted frequency on resume', async () => {
     const commands = [];
     const scanner = new FMScanMonitorEngine({
