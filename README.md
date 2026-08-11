@@ -6,9 +6,18 @@
 [![Tests](https://github.com/DABodr/FMScanMonitor/actions/workflows/test.yml/badge.svg)](https://github.com/DABodr/FMScanMonitor/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-![FM Scan Monitor administrator interface](docs/images/fm-scan-monitor-preview.png)
+<table>
+  <tr>
+    <th width="68%">Desktop</th>
+    <th width="32%">Mobile</th>
+  </tr>
+  <tr>
+    <td><img src="docs/images/fm-scan-monitor-preview.png" alt="FM Scan Monitor administrator interface on desktop"></td>
+    <td><img src="docs/images/fm-scan-monitor-mobile.jpg" alt="FM Scan Monitor live frequency scan list on mobile"></td>
+  </tr>
+</table>
 
-*FM Scan Monitor 0.9.23 — persistent FM scanning and reception monitoring for desktop and mobile browsers.*
+*FM Scan Monitor 0.9.23 — persistent FM scanning, reception monitoring and shared results for desktop and mobile browsers.*
 
 It runs beside the Webserver's existing features and uses its public plugin interfaces. It does **not** modify the FM-DX Webserver core and does not require the Highpoint2000 Scanner plugin at runtime.
 
