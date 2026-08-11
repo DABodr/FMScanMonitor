@@ -327,6 +327,43 @@ test('stopping a paused scan wakes the engine and completes cleanly', async () =
     assert.equal(scanner.status, 'Idle');
 });
 
+test('resumes a stopped continuous scan from the live tuner frequency and preserves progress', async () => {
+    const commands = [];
+    const scanner = new FMScanMonitorEngine({
+        sendCommand: async command => {
+            commands.push(command);
+            return true;
+        },
+        readTelemetry: async () => ({}),
+        publish: () => {}
+    });
+    const settings = {
+        startFrequency: 87.5,
+        endFrequency: 108.0,
+        step: 0.1,
+        tuningDelay: 200,
+        rdsTimeout: 0
+    };
+
+    scanner.start(true, settings);
+    await waitFor(() => commands.length === 1);
+    scanner.cycles = 4;
+    scanner.stop();
+    await scanner.runPromise;
+
+    assert.equal(scanner.resumeAvailable, true);
+    assert.equal(scanner.resumeFrequency, 87.5);
+    assert.equal(scanner.resumeContinuous, true);
+    assert.equal(scanner.resumeStopped(settings, 99.5), true);
+    await waitFor(() => commands.length > 1);
+    assert.equal(commands[1], 'T99500');
+    assert.equal(scanner.cycles, 4);
+    assert.equal(scanner.continuous, true);
+
+    scanner.stop();
+    await scanner.runPromise;
+});
+
 test('tunes during a public pause without ending the continuous scan', async () => {
     const commands = [];
     const scanner = new FMScanMonitorEngine({

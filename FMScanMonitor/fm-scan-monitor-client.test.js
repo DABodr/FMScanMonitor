@@ -16,10 +16,14 @@ test('uses 20 dBf and 15 seconds as the interface defaults', () => {
     assert.match(clientSource, /rdsTimeout \/ 1000/);
 });
 
-test('keeps the hidden reset control calibrated on desktop and mobile', () => {
-    assert.match(styleSource, /\.fsm-settings-reset\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) minmax\(160px, auto\)/);
-    assert.match(styleSource, /\.fsm-settings-reset button\s*\{[^}]*width:\s*auto[^}]*min-width:\s*160px/);
-    assert.match(styleSource, /@media \(max-width:\s*430px\)[\s\S]*\.fsm-settings-reset button\s*\{[^}]*width:\s*100%[^}]*min-width:\s*0/);
+test('lists hidden frequencies with individual and global restore controls', () => {
+    assert.match(clientSource, /id="\$\{PLUGIN_ID\}-hidden-list"/);
+    assert.match(clientSource, /data-hidden-index="\$\{index\}"/);
+    assert.match(clientSource, /function restoreHiddenRule\(event\)[\s\S]*sendCommand\('set-hidden', \{ rule, hidden: false \}\)/);
+    assert.match(clientSource, /function updateHiddenSettings\(\)[\s\S]*No hidden frequencies\./);
+    assert.match(styleSource, /\.fsm-settings-hidden-head\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) minmax\(132px, auto\)/);
+    assert.match(styleSource, /\.fsm-hidden-list\s*\{[^}]*max-height:\s*172px[^}]*overflow-y:\s*auto/);
+    assert.match(styleSource, /@media \(max-width:\s*430px\)[\s\S]*\.fsm-settings-hidden-head button\s*\{[^}]*width:\s*100%[^}]*min-width:\s*0/);
     assert.match(styleSource, /\.fsm-dialog form\s*\{[^}]*overflow-x:\s*hidden/);
 });
 
@@ -27,6 +31,7 @@ test('gives desktop filters room and groups compact report buttons without chang
     assert.match(clientSource, /<div class="fsm-toolbar-actions">[\s\S]*id="\$\{PLUGIN_ID\}-pdf"[\s\S]*id="\$\{PLUGIN_ID\}-export"[\s\S]*id="\$\{PLUGIN_ID\}-clear"/);
     assert.match(styleSource, /#fsm-root\[data-access="admin"\] \.fsm-toolbar\s*\{[^}]*minmax\(165px, 1\.3fr\)[^}]*112px/);
     assert.match(styleSource, /\.fsm-toolbar-actions button\s*\{[^}]*width:\s*72px[^}]*height:\s*40px/);
+    assert.match(styleSource, /#fsm-root\[data-access="public"\] #fsm-pdf, #fsm-root\[data-access="public"\] #fsm-export[^}]*width:\s*98px/);
     assert.match(styleSource, /@media \(max-width:\s*430px\)[\s\S]*\.fsm-toolbar-actions\s*\{\s*display:\s*contents/);
 });
 
@@ -38,6 +43,17 @@ test('stops the Highpoint Scanner before starting FM Scan Monitor', () => {
     assert.notEqual(startFunction, -1);
     assert.ok(stopCall > startFunction);
     assert.ok(startCall > stopCall);
+});
+
+test('offers Resume scan after Stop and asks the server to use the current tuner frequency', () => {
+    assert.match(clientSource, /id="\$\{PLUGIN_ID\}-resume-scan"[^>]*>[^<]*<i[^>]*><\/i> Resume scan<\/button>/);
+    assert.match(clientSource, /function resumeStoppedScan\(\)[\s\S]*sendCommand\('resume-scan'/);
+    assert.match(clientSource, /resume\.hidden = state\.scanning \|\| !state\.resumeAvailable/);
+    assert.match(clientSource, /stop\.hidden = !state\.scanning && state\.resumeAvailable/);
+    assert.match(serverSource, /case 'resume-scan':[\s\S]*await readTelemetry\(\)[\s\S]*engine\.resumeStopped/);
+    assert.match(styleSource, /\.fsm-stop-control > button\s*\{[^}]*grid-column:\s*1 \/ -1[^}]*width:\s*100%/);
+    assert.match(clientSource, /closest\('\.fsm-stop-control'\)\?\.classList\.toggle\('has-countdown', active\)/);
+    assert.match(styleSource, /\.fsm-stop-control\.has-countdown > button\s*\{[^}]*grid-column:\s*1/);
 });
 
 test('uses the legacy Scanner stop protocol without changing the Scanner plugin', () => {

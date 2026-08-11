@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.9.23
+
+- Replace the stopped administrator control with a clear **Resume scan** action.
+- Resume the previous single or continuous scan from the frequency currently tuned in FM-DX Webserver, falling back to the exact stopped position if telemetry is temporarily unavailable.
+- Repeat the selected resume frequency inclusively so a partially sampled station is not skipped, while preserving the existing results, cycle count and original scan start time.
+- Keep **Single scan** and **Continuous** as explicit fresh-start actions from the beginning of the Webserver tuner range.
+- Keep **Stop** and **Resume scan** at the same full width; the Stop button only contracts while the public-control countdown is actually visible beside it.
+
+## 0.9.22
+
+- Show every shared hidden-frequency rule directly in Scan settings.
+- Add an individual Restore action so one station can be made visible without clearing the other hidden rules.
+- Keep Restore all as a separate option and constrain the list height for a clean desktop and mobile layout.
+- Keep the desktop PDF, CSV and Clear buttons at the same compact 72 by 40 pixel size.
+
 ## 0.9.21
 
 - Give the Results and Sort selectors more room in the desktop administrator panel.

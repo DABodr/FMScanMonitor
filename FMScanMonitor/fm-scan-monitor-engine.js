@@ -355,6 +355,11 @@ class FMScanMonitorEngine {
         this.continuous = false;
         this.cycles = 0;
         this.frequency = null;
+        this.scanCursor = null;
+        this.runStartFrequency = null;
+        this.resumeAvailable = false;
+        this.resumeFrequency = null;
+        this.resumeContinuous = false;
         this.status = 'Idle';
         this.startedAt = null;
         this.runPromise = null;
@@ -371,6 +376,9 @@ class FMScanMonitorEngine {
             continuous: this.continuous,
             cycles: this.cycles,
             frequency: this.frequency,
+            resumeAvailable: this.resumeAvailable,
+            resumeFrequency: this.resumeFrequency,
+            resumeContinuous: this.resumeContinuous,
             status: this.status,
             startedAt: this.startedAt,
             settings: { ...this.settings },
@@ -402,17 +410,29 @@ class FMScanMonitorEngine {
         return true;
     }
 
-    start(continuous, settings) {
+    start(continuous, settings, options = {}) {
         if (this.scanning) return false;
         if (this.idleTimer) clearTimeout(this.idleTimer);
         this.settings = sanitizeSettings(settings);
+        const resumeRun = Boolean(options.resume);
+        const requestedStartFrequency = Number(options.startFrequency);
+        const startFrequency = resumeRun && Number.isFinite(requestedStartFrequency)
+            ? Math.min(this.settings.endFrequency, Math.max(this.settings.startFrequency, requestedStartFrequency))
+            : this.settings.startFrequency;
+        const startIndex = Math.ceil(((startFrequency - this.settings.startFrequency) / this.settings.step) - 0.000001);
+        this.runStartFrequency = Number((this.settings.startFrequency + (Math.max(0, startIndex) * this.settings.step)).toFixed(3));
+        this.scanCursor = this.runStartFrequency;
+        this.frequency = this.runStartFrequency;
         this.scanning = true;
         this.paused = false;
         this.pauseReason = null;
         this.stopRequested = false;
         this.continuous = Boolean(continuous);
-        this.cycles = 0;
-        this.startedAt = new Date().toISOString();
+        this.resumeContinuous = this.continuous;
+        this.resumeAvailable = false;
+        this.resumeFrequency = null;
+        if (!options.preserveProgress) this.cycles = 0;
+        if (!options.preserveProgress || !this.startedAt) this.startedAt = new Date().toISOString();
         this.status = this.continuous ? 'Continuous scan' : 'Single scan';
         this.publish();
 
@@ -422,6 +442,24 @@ class FMScanMonitorEngine {
             if (this.runPromise === task) this.runPromise = null;
         });
         return true;
+    }
+
+    resumeStopped(settings, currentFrequency) {
+        if (this.scanning || !this.resumeAvailable) return false;
+        const nextSettings = sanitizeSettings(settings);
+        const liveFrequency = Number(currentFrequency);
+        const storedFrequency = Number(this.resumeFrequency);
+        const requestedFrequency = Number.isFinite(liveFrequency)
+            && liveFrequency >= nextSettings.startFrequency
+            && liveFrequency <= nextSettings.endFrequency
+            ? liveFrequency
+            : storedFrequency;
+        if (!Number.isFinite(requestedFrequency)) return false;
+        return this.start(this.resumeContinuous, nextSettings, {
+            resume: true,
+            startFrequency: requestedFrequency,
+            preserveProgress: true
+        });
     }
 
     pause(reason = 'Tuner in use', { replaceReason = false } = {}) {
@@ -452,6 +490,14 @@ class FMScanMonitorEngine {
 
     stop() {
         if (!this.scanning) return false;
+        const cursor = Number(this.scanCursor);
+        const displayedFrequency = Number(this.frequency);
+        const resumeFrequency = Number.isFinite(cursor) ? cursor : displayedFrequency;
+        this.resumeAvailable = Number.isFinite(resumeFrequency)
+            && resumeFrequency >= this.settings.startFrequency
+            && resumeFrequency <= this.settings.endFrequency;
+        this.resumeFrequency = this.resumeAvailable ? Number(resumeFrequency.toFixed(3)) : null;
+        this.resumeContinuous = this.continuous;
         this.stopRequested = true;
         this.paused = false;
         this.pauseReason = null;
@@ -492,9 +538,11 @@ class FMScanMonitorEngine {
 
     async run() {
         let failed = false;
+        let firstCycleStartFrequency = this.runStartFrequency;
         try {
             do {
-                await this.scanCycle();
+                await this.scanCycle(firstCycleStartFrequency);
+                firstCycleStartFrequency = null;
                 if (!this.stopRequested) this.cycles += 1;
                 this.publish();
             } while (this.continuous && !this.stopRequested);
@@ -503,11 +551,21 @@ class FMScanMonitorEngine {
             this.status = `Error: ${error.message || 'Scan failed'}`;
             this.log('error', error);
         } finally {
+            const interrupted = this.stopRequested || failed;
+            if (failed && !this.resumeAvailable && Number.isFinite(this.scanCursor)) {
+                this.resumeAvailable = true;
+                this.resumeFrequency = Number(this.scanCursor.toFixed(3));
+            }
+            if (!interrupted) {
+                this.resumeAvailable = false;
+                this.resumeFrequency = null;
+            }
             this.scanning = false;
             this.paused = false;
             this.pauseReason = null;
             this.stopRequested = false;
             this.continuous = false;
+            this.runStartFrequency = null;
             this.wakePauseWaiters();
             if (!failed) this.status = 'Idle';
             this.publish();
@@ -531,13 +589,18 @@ class FMScanMonitorEngine {
         return 'complete';
     }
 
-    async scanCycle() {
+    async scanCycle(startFrequency = null) {
         const cfg = this.settings;
         const steps = Math.floor(((cfg.endFrequency - cfg.startFrequency) / cfg.step) + 0.000001);
-        let index = 0;
+        const requestedStart = Number(startFrequency);
+        let index = Number.isFinite(requestedStart)
+            ? Math.ceil(((requestedStart - cfg.startFrequency) / cfg.step) - 0.000001)
+            : 0;
+        index = Math.min(steps, Math.max(0, index));
         while (index <= steps && !this.stopRequested) {
             if (!await this.waitWhilePaused()) break;
             const frequency = Number((cfg.startFrequency + (index * cfg.step)).toFixed(3));
+            this.scanCursor = frequency;
             const outcome = await this.scanFrequency(frequency, cfg);
             if (outcome === 'stopped') break;
             if (outcome === 'paused') continue;

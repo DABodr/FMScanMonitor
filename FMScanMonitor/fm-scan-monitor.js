@@ -47,6 +47,10 @@
         continuous: false,
         cycles: 0,
         frequency: null,
+        resumeAvailable: false,
+        resumeFrequency: null,
+        resumeContinuous: false,
+        resumePending: false,
         status: 'Connecting…',
         startedAt: null,
         backendReady: false,
@@ -259,7 +263,7 @@
         const link = document.createElement('link');
         link.id = `${PLUGIN_ID}-styles`;
         link.rel = 'stylesheet';
-        link.href = 'js/plugins/FMScanMonitor/fm-scan-monitor.css?v=0.9.21-1';
+        link.href = 'js/plugins/FMScanMonitor/fm-scan-monitor.css?v=0.9.23-2';
         document.head.appendChild(link);
     }
 
@@ -399,12 +403,12 @@
             return;
         }
         root.innerHTML = `
-            <button id="${PLUGIN_ID}-launcher" class="fsm-launcher" type="button" aria-label="Open FM Scan Monitor" title="FM Scan Monitor by Aurel v0.9.21">
+            <button id="${PLUGIN_ID}-launcher" class="fsm-launcher" type="button" aria-label="Open FM Scan Monitor" title="FM Scan Monitor by Aurel v0.9.23">
                 <i class="fa-solid fa-tower-broadcast" aria-hidden="true"></i><span>Scan</span>
             </button>
             <section id="${PLUGIN_ID}-panel" class="fsm-panel" aria-hidden="true" aria-label="FM Scan Monitor">
                 <header class="fsm-header">
-                    <div><strong>FM Scan Monitor</strong><small>by Aurel · v0.9.21 · ${admin ? 'Persistent administrator scanner' : 'Live scan results and tuner control'}</small></div>
+                    <div><strong>FM Scan Monitor</strong><small>by Aurel · v0.9.23 · ${admin ? 'Persistent administrator scanner' : 'Live scan results and tuner control'}</small></div>
                     <div class="fsm-header-actions">
                         <button id="${PLUGIN_ID}-settings-open" type="button" aria-label="Settings" ${admin ? '' : 'hidden'}><i class="fa-solid fa-gear"></i></button>
                         <button id="${PLUGIN_ID}-close" type="button" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
@@ -422,6 +426,7 @@
                         <button id="${PLUGIN_ID}-continuous" class="fsm-primary" type="button" disabled><i class="fa-solid fa-repeat"></i> Continuous</button>
                         <div class="fsm-stop-control">
                             <button id="${PLUGIN_ID}-stop" class="fsm-danger" type="button" disabled><i class="fa-solid fa-stop"></i> Stop</button>
+                            <button id="${PLUGIN_ID}-resume-scan" class="fsm-primary" type="button" hidden disabled><i class="fa-solid fa-rotate-right"></i> Resume scan</button>
                             <output class="fsm-public-countdown" aria-label="Public tuner time remaining">10:00</output>
                         </div>
                     </div>
@@ -483,9 +488,12 @@
                         </select></label>
                     </div>
                     <label class="fsm-check"><input name="showHiddenWithDifferentPi" type="checkbox"> Show a hidden frequency when a different PI code is detected</label>
-                    <div class="fsm-settings-reset">
-                        <div><strong>Hidden frequencies</strong><small>Restore every station hidden with the Hide button.</small></div>
-                        <button id="${PLUGIN_ID}-hidden-reset" type="button"><i class="fa-solid fa-eye"></i><span>Reset hidden (0)</span></button>
+                    <div class="fsm-settings-hidden">
+                        <div class="fsm-settings-hidden-head">
+                            <div><strong>Hidden frequencies</strong><small>Restore one hidden station or make every station visible again.</small></div>
+                            <button id="${PLUGIN_ID}-hidden-reset" type="button"><i class="fa-solid fa-eye"></i><span>Restore all (0)</span></button>
+                        </div>
+                        <div id="${PLUGIN_ID}-hidden-list" class="fsm-hidden-list" role="list" aria-live="polite"></div>
                     </div>
                     <footer><button value="cancel" formnovalidate>Cancel</button><button id="${PLUGIN_ID}-settings-save" class="fsm-primary" value="default">Save</button></footer>
                 </form>
@@ -533,11 +541,13 @@
         document.getElementById(`${PLUGIN_ID}-single`).addEventListener('click', () => startScan(false));
         document.getElementById(`${PLUGIN_ID}-continuous`).addEventListener('click', () => startScan(true));
         document.getElementById(`${PLUGIN_ID}-stop`).addEventListener('click', stopScan);
+        document.getElementById(`${PLUGIN_ID}-resume-scan`).addEventListener('click', resumeStoppedScan);
         document.getElementById(`${PLUGIN_ID}-clear`).addEventListener('click', () => {
             if (state.results.size && window.confirm('Clear all scan results?')) sendCommand('clear');
         });
         document.getElementById(`${PLUGIN_ID}-settings-open`).addEventListener('click', openSettings);
         document.getElementById(`${PLUGIN_ID}-hidden-reset`).addEventListener('click', resetHiddenStations);
+        document.getElementById(`${PLUGIN_ID}-hidden-list`).addEventListener('click', restoreHiddenRule);
         document.getElementById(`${PLUGIN_ID}-settings-save`).addEventListener('click', saveSettings);
     }
 
@@ -569,6 +579,8 @@
                 publicControlRestoreAttempted = true;
                 notify(String(message.value || 'Public tuner control time limit reached. The scan has resumed.'));
             } else if (message?.type === ERROR_TYPE) {
+                state.resumePending = false;
+                updateStatus();
                 notify(String(message.value || 'Persistent scanner command failed.'));
             }
         });
@@ -591,6 +603,11 @@
         state.cycles = Number(snapshot.cycles) || 0;
         const snapshotFrequency = Number(snapshot.frequency);
         state.frequency = snapshot.frequency != null && Number.isFinite(snapshotFrequency) ? snapshotFrequency : null;
+        const resumeFrequency = Number(snapshot.resumeFrequency);
+        state.resumeAvailable = Boolean(snapshot.resumeAvailable);
+        state.resumeFrequency = snapshot.resumeFrequency != null && Number.isFinite(resumeFrequency) ? resumeFrequency : null;
+        state.resumeContinuous = Boolean(snapshot.resumeContinuous);
+        state.resumePending = false;
         state.status = String(snapshot.status || 'Idle');
         state.startedAt = snapshot.startedAt || null;
         state.publicControlUsers = Math.max(0, Number(snapshot.publicControlUsers) || 0);
@@ -646,6 +663,7 @@
             if (!state.results.has(key)) expandedResultKeys.delete(key);
         });
         renderResults();
+        updateHiddenSettings();
         updateStatus();
         restorePublicControlIfNeeded();
     }
@@ -681,6 +699,14 @@
         if (state.scanning || !isAdmin()) return;
         stopCompetingScanner();
         sendCommand('start', { continuous, settings: engineSettings() });
+    }
+
+    function resumeStoppedScan() {
+        if (state.scanning || !state.resumeAvailable || state.resumePending || !isAdmin()) return;
+        stopCompetingScanner();
+        if (!sendCommand('resume-scan', { settings: engineSettings() })) return;
+        state.resumePending = true;
+        updateStatus('Resuming scan…');
     }
 
     function stopScan() {
@@ -777,6 +803,7 @@
             output.title = title;
             output.setAttribute('aria-label', title);
             output.classList.toggle('is-visible', active);
+            output.closest('.fsm-stop-control')?.classList.toggle('has-countdown', active);
         });
     }
 
@@ -860,16 +887,24 @@
         return false;
     }
 
+    function hiddenRuleEquals(left, right) {
+        return left?.type === right?.type
+            && left?.frequency === right?.frequency
+            && left?.pi === right?.pi;
+    }
+
+    function resultMatchesHiddenRule(result, rule) {
+        if (!result || !rule) return false;
+        if (rule.type === 'frequency') {
+            if (rule.frequency !== result.frequency) return false;
+            return !(state.settings.showHiddenWithDifferentPi && rule.pi && result.pi && rule.pi !== result.pi);
+        }
+        if (rule.type === 'pi') return Boolean(result.pi && rule.pi === result.pi);
+        return rule.frequency === result.frequency && rule.pi === result.pi;
+    }
+
     function hiddenByRule(result) {
-        if (!isAdmin()) return false;
-        return state.hidden.some(rule => {
-            if (rule.type === 'frequency') {
-                if (rule.frequency !== result.frequency) return false;
-                return !(state.settings.showHiddenWithDifferentPi && rule.pi && result.pi && rule.pi !== result.pi);
-            }
-            if (rule.type === 'pi') return Boolean(result.pi && rule.pi === result.pi);
-            return rule.frequency === result.frequency && rule.pi === result.pi;
-        });
+        return isAdmin() && state.hidden.some(rule => resultMatchesHiddenRule(result, rule));
     }
 
     function hasProgramService(result) {
@@ -1079,12 +1114,13 @@
         }
         if (!isAdmin()) return;
         const rule = { type: 'station', frequency: item.frequency, pi: item.pi };
-        const existing = state.hidden.findIndex(value => value.type === rule.type && value.frequency === rule.frequency && value.pi === rule.pi);
+        const existing = state.hidden.findIndex(value => hiddenRuleEquals(value, rule));
         const hidden = existing < 0;
         if (!sendCommand('set-hidden', { rule, hidden })) return;
         if (hidden) state.hidden.push(rule);
         else state.hidden.splice(existing, 1);
         saveJson(HIDDEN_KEY, state.hidden);
+        updateHiddenSettings();
         renderResults();
         updateStatus();
     }
@@ -1105,9 +1141,19 @@
         const single = document.getElementById(`${PLUGIN_ID}-single`);
         const continuous = document.getElementById(`${PLUGIN_ID}-continuous`);
         const stop = document.getElementById(`${PLUGIN_ID}-stop`);
-        if (single) single.disabled = state.scanning || !state.backendReady;
-        if (continuous) continuous.disabled = state.scanning || !state.backendReady;
+        const resume = document.getElementById(`${PLUGIN_ID}-resume-scan`);
+        if (single) single.disabled = state.scanning || state.resumePending || !state.backendReady;
+        if (continuous) continuous.disabled = state.scanning || state.resumePending || !state.backendReady;
         if (stop) stop.disabled = !state.scanning || !state.backendReady;
+        if (stop) stop.hidden = !state.scanning && state.resumeAvailable;
+        if (resume) {
+            resume.hidden = state.scanning || !state.resumeAvailable;
+            resume.disabled = state.resumePending || !state.backendReady;
+            const stoppedFrequency = Number.isFinite(state.resumeFrequency)
+                ? ` The stopped position was ${state.resumeFrequency.toFixed(1)} MHz.`
+                : '';
+            resume.title = `Continue the ${state.resumeContinuous ? 'continuous' : 'single'} scan from the frequency currently tuned in the Webserver.${stoppedFrequency}`;
+        }
         updatePublicControlButton();
         updateTunerStatusControl();
         updatePublicControlCountdown();
@@ -1166,16 +1212,61 @@
             if (input.type === 'checkbox') input.checked = Boolean(value);
             else input.value = value;
         });
-        updateHiddenResetButton();
+        updateHiddenSettings();
         dialog.showModal();
     }
 
-    function updateHiddenResetButton() {
+    function hiddenRuleResult(rule) {
+        return [...state.results.values()].find(result => resultMatchesHiddenRule(result, rule)) || null;
+    }
+
+    function hiddenRuleView(rule) {
+        const result = hiddenRuleResult(rule);
+        const frequency = Number(rule?.frequency);
+        const frequencyText = Number.isFinite(frequency) ? `${frequency.toFixed(3)} MHz` : 'All frequencies';
+        const ps = String(result?.ps || '').replace(/_/g, ' ').trim();
+        const station = hasProgramService(result) ? ps : String(result?.transmitterName || '').trim();
+        const city = transmitterCity(result?.transmitterSite);
+        const details = [station, rule?.pi ? `PI ${rule.pi}` : '', city].filter(Boolean);
+        if (!details.length) {
+            details.push(rule?.type === 'frequency' ? 'Entire frequency' : 'Hidden station');
+        }
+        return { frequencyText, details: details.join(' · ') };
+    }
+
+    function updateHiddenSettings() {
         const button = document.getElementById(`${PLUGIN_ID}-hidden-reset`);
-        if (!button) return;
+        const list = document.getElementById(`${PLUGIN_ID}-hidden-list`);
+        if (!button || !list) return;
         const count = state.hidden.length;
         button.disabled = count === 0;
-        button.querySelector('span').textContent = count ? `Reset hidden (${count})` : 'Nothing hidden';
+        button.querySelector('span').textContent = count ? `Restore all (${count})` : 'Nothing hidden';
+        if (!count) {
+            list.innerHTML = '<p class="fsm-hidden-empty">No hidden frequencies.</p>';
+            return;
+        }
+        list.innerHTML = state.hidden.map((rule, index) => {
+            const view = hiddenRuleView(rule);
+            const label = `Restore ${view.frequencyText}${view.details ? `, ${view.details}` : ''}`;
+            return `<div class="fsm-hidden-rule" role="listitem">
+                <div><strong>${escapeHtml(view.frequencyText)}</strong><small>${escapeHtml(view.details)}</small></div>
+                <button type="button" data-hidden-index="${index}" aria-label="${escapeHtml(label)}" title="Restore this station"><i class="fa-solid fa-eye"></i><span>Restore</span></button>
+            </div>`;
+        }).join('');
+    }
+
+    function restoreHiddenRule(event) {
+        const button = event.target.closest('button[data-hidden-index]');
+        if (!button) return;
+        const index = Number(button.dataset.hiddenIndex);
+        if (!Number.isInteger(index) || index < 0 || index >= state.hidden.length) return;
+        const rule = state.hidden[index];
+        if (!sendCommand('set-hidden', { rule, hidden: false })) return;
+        state.hidden.splice(index, 1);
+        saveJson(HIDDEN_KEY, state.hidden);
+        updateHiddenSettings();
+        renderResults();
+        updateStatus();
     }
 
     function resetHiddenStations() {
@@ -1184,7 +1275,7 @@
         if (!sendCommand('reset-hidden')) return;
         state.hidden = [];
         saveJson(HIDDEN_KEY, state.hidden);
-        updateHiddenResetButton();
+        updateHiddenSettings();
         renderResults();
         updateStatus();
     }
@@ -1902,7 +1993,7 @@
                 title: 'FM Scan Monitor - Detailed FM reception report',
                 subject: 'Received FM stations and transmitters',
                 author: 'Aurel',
-                creator: 'FM Scan Monitor by Aurel 0.9.21'
+                creator: 'FM Scan Monitor by Aurel 0.9.23'
             });
             documentPdf.setFont('helvetica', 'bold');
             documentPdf.setFontSize(20);
@@ -2010,7 +2101,7 @@
                 documentPdf.setFont('helvetica', 'normal');
                 documentPdf.setFontSize(7);
                 documentPdf.setTextColor(103, 114, 129);
-                documentPdf.text('FM Scan Monitor by Aurel 0.9.21 - Report generated locally', 12, 207);
+                documentPdf.text('FM Scan Monitor by Aurel 0.9.23 - Report generated locally', 12, 207);
                 documentPdf.text(`${page} / ${pageCount}`, 285, 207, { align: 'right' });
             }
             const pdfBlob = documentPdf.output('blob');

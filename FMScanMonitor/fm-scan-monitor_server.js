@@ -411,6 +411,22 @@ async function handleCommand(ws, message, client) {
             if (highpointScannerActive) throw new Error('Stop Highpoint Scanner before starting FM Scan Monitor.');
             engine.start(Boolean(value.continuous), settingsForTuner(value.settings));
             break;
+        case 'resume-scan':
+            {
+                if (highpointScannerActive) throw new Error('Stop Highpoint Scanner before resuming FM Scan Monitor.');
+                let tunerFrequency = engine.resumeFrequency;
+                try {
+                    const telemetry = await readTelemetry();
+                    const currentFrequency = Number(telemetry?.freq);
+                    if (Number.isFinite(currentFrequency)) tunerFrequency = currentFrequency;
+                } catch (error) {
+                    logWarn(`[FM Scan Monitor] Current tuner frequency could not be read; using the stopped scan position: ${error.message}`);
+                }
+                if (!engine.resumeStopped(settingsForTuner(value.settings), tunerFrequency)) {
+                    throw new Error('No stopped scan is available to resume.');
+                }
+            }
+            break;
         case 'stop':
             engine.stop();
             break;

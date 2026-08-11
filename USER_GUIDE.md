@@ -12,13 +12,15 @@ After signing in, the **Scan** launcher appears in normal page flow below the re
 - **LOC limit**: maximum local-station distance. Default: 10 km.
 - **DX limit**: distance at which a station becomes DX. Default: 100 km. Values between the LOC and DX limits are marked `DIST`.
 - **Public tuner limit**: maximum time a visitor may hold the tuner. Default: 10 minutes. Use `0` for unlimited control.
-- **Reset hidden frequencies**: removes every shared Hide rule and makes those stations visible to administrators and visitors again.
+- **Hidden frequencies**: lists every shared Hide rule. Use **Restore** beside one entry to make only that station visible again, or **Restore all** to remove every shared Hide rule.
 
 The tuner frequency range and fixed 0.1 MHz step are managed by FM-DX Webserver and are intentionally absent from these settings.
 
 ### Starting a scan
 
 Choose a single pass or continuous scan. While the scan is active, the Webserver's `<`, `<<`, `>>`, `>` buttons, preset buttons and F1-F4 shortcuts are locked so another command cannot move the tuner away from the frequency being sampled.
+
+After pressing **Stop**, the same control becomes **Resume scan**. It continues the previous single or continuous run from the frequency currently tuned in the Webserver. Leave the tuner where the scan stopped to repeat that frequency safely, or manually tune another in-band frequency before pressing **Resume scan** to continue from there. **Single scan** and **Continuous** always start a fresh run from the beginning of the configured tuner band.
 
 The scan engine runs on the Webserver. Refreshing the page, signing in or out and disconnecting a display do not stop it. Restarting FM-DX Webserver clears the in-memory scan and result list.
 
@@ -37,7 +39,7 @@ Each card can show:
 
 Select the card or its chevron to expand the available city, site, full country, transmitter name, ERP, polarization, azimuth and distance fields. Metadata depends on what FM-DX Webserver identifies and supplies.
 
-**Tune** moves the tuner to that result and starts browser playback when browser policy allows it. **Hide** is administrator-only and removes the station immediately from every normal administrator view, every visitor list and all future reports. Open **Hidden stations** and use **Unhide** to restore one result, or reset all shared hidden rules from Settings.
+**Tune** moves the tuner to that result and starts browser playback when browser policy allows it. **Hide** is administrator-only and removes the station immediately from every normal administrator view, every visitor list and all future reports. Open **Hidden stations** and use **Unhide**, or open Settings and use **Restore** beside the required frequency. **Restore all** keeps the previous one-click reset option.
 
 ### Exports
 
