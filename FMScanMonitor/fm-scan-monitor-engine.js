@@ -14,8 +14,9 @@ const DEFAULTS = Object.freeze({
 });
 
 const RDS_SAMPLE_INTERVAL = 300;
-const TUNER_FREQUENCY_CONFIRM_TIMEOUT = 1500;
+const TUNER_FREQUENCY_CONFIRM_TIMEOUT = 5000;
 const TUNER_FREQUENCY_CONFIRM_INTERVAL = 100;
+const TUNER_FREQUENCY_CONFIRM_ATTEMPTS = 2;
 const RDS_MINIMUM_VOTES = 3;
 const RDS_MAX_ACCEPTED_PS_ERROR = 4;
 const ADJACENT_CHANNEL_GAP_DB = 15;
@@ -337,7 +338,16 @@ function sameStationIdentity(left, right) {
 }
 
 class FMScanMonitorEngine {
-    constructor({ sendCommand, readTelemetry, publish = () => {}, log = () => {}, rdsSampleInterval = RDS_SAMPLE_INTERVAL }) {
+    constructor({
+        sendCommand,
+        readTelemetry,
+        publish = () => {},
+        log = () => {},
+        rdsSampleInterval = RDS_SAMPLE_INTERVAL,
+        tunerFrequencyConfirmTimeout = TUNER_FREQUENCY_CONFIRM_TIMEOUT,
+        tunerFrequencyConfirmInterval = TUNER_FREQUENCY_CONFIRM_INTERVAL,
+        tunerFrequencyConfirmAttempts = TUNER_FREQUENCY_CONFIRM_ATTEMPTS
+    }) {
         if (typeof sendCommand !== 'function' || typeof readTelemetry !== 'function') {
             throw new TypeError('sendCommand and readTelemetry are required.');
         }
@@ -346,6 +356,9 @@ class FMScanMonitorEngine {
         this.publishSnapshot = publish;
         this.log = log;
         this.rdsSampleInterval = boundedNumber(rdsSampleInterval, 1, 2000, RDS_SAMPLE_INTERVAL);
+        this.tunerFrequencyConfirmTimeout = boundedNumber(tunerFrequencyConfirmTimeout, 20, 30000, TUNER_FREQUENCY_CONFIRM_TIMEOUT);
+        this.tunerFrequencyConfirmInterval = boundedNumber(tunerFrequencyConfirmInterval, 5, 2000, TUNER_FREQUENCY_CONFIRM_INTERVAL);
+        this.tunerFrequencyConfirmAttempts = Math.trunc(boundedNumber(tunerFrequencyConfirmAttempts, 1, 5, TUNER_FREQUENCY_CONFIRM_ATTEMPTS));
         this.results = new Map();
         this.bandSurvey = new Map();
         this.settings = { ...DEFAULTS };
@@ -648,15 +661,9 @@ class FMScanMonitorEngine {
         this.frequency = frequency;
         this.status = this.continuous ? 'Continuous scan' : 'Single scan';
         this.publish();
-        const confirmationDeadline = Date.now() + Math.max(cfg.tuningDelay, TUNER_FREQUENCY_CONFIRM_TIMEOUT);
-        const sent = await this.sendCommand(`T${Math.round(frequency * 1000)}`);
-        if (!sent) throw new Error('Receiver connection is not ready.');
-        const tuningWait = await this.sleepInterruptible(cfg.tuningDelay);
-        if (tuningWait !== 'complete') return tuningWait;
-        const confirmation = await this.waitForTunedSample(frequency, cfg.step, confirmationDeadline);
+        const confirmation = await this.tuneAndConfirmFrequency(frequency, cfg);
         if (confirmation.outcome !== 'complete') return confirmation.outcome;
         const initialSample = confirmation.sample;
-        if (!initialSample) return 'complete';
         this.recordBandSample(initialSample, cfg.signalThreshold);
         if (!Number.isFinite(initialSample.signal) || initialSample.signal < cfg.signalThreshold) return 'complete';
 
@@ -678,6 +685,26 @@ class FMScanMonitorEngine {
         return 'complete';
     }
 
+    async tuneAndConfirmFrequency(frequency, cfg) {
+        for (let attempt = 1; attempt <= this.tunerFrequencyConfirmAttempts; attempt += 1) {
+            if (attempt > 1) {
+                this.status = `Waiting for tuner - retry ${attempt}/${this.tunerFrequencyConfirmAttempts} at ${frequency.toFixed(3)} MHz`;
+                this.publish();
+            }
+            const sent = await this.sendCommand(`T${Math.round(frequency * 1000)}`);
+            if (!sent) throw new Error('Receiver connection is not ready.');
+            const tuningWait = await this.sleepInterruptible(cfg.tuningDelay);
+            if (tuningWait !== 'complete') return { outcome: tuningWait, sample: null };
+            const confirmation = await this.waitForTunedSample(
+                frequency,
+                cfg.step,
+                Date.now() + this.tunerFrequencyConfirmTimeout
+            );
+            if (confirmation.outcome !== 'complete' || confirmation.sample) return confirmation;
+        }
+        throw new Error(`Tuner did not confirm ${frequency.toFixed(3)} MHz after ${this.tunerFrequencyConfirmAttempts} attempts.`);
+    }
+
     async waitForTunedSample(frequency, step, deadline) {
         while (!this.stopRequested && !this.paused) {
             const sample = normalizeTelemetry(await this.readTelemetry());
@@ -690,7 +717,7 @@ class FMScanMonitorEngine {
             const remaining = deadline - Date.now();
             if (remaining <= 0) return { outcome: 'complete', sample: null };
             const confirmationWait = await this.sleepInterruptible(
-                Math.min(TUNER_FREQUENCY_CONFIRM_INTERVAL, remaining)
+                Math.min(this.tunerFrequencyConfirmInterval, remaining)
             );
             if (confirmationWait !== 'complete') {
                 return { outcome: confirmationWait, sample: null };

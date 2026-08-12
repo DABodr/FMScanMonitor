@@ -16,6 +16,8 @@ After signing in, the **Scan** launcher appears in normal page flow below the re
 
 The tuner frequency range and fixed 0.1 MHz step are managed by FM-DX Webserver and are intentionally absent from these settings.
 
+Each requested frequency must be confirmed by the tuner before the scanner continues. If a tuner is temporarily slow, FM Scan Monitor waits and retries that same frequency once; if it still cannot be confirmed, scanning stops with an explicit error instead of sending a backlog of later frequencies. **Resume scan** can then continue from the preserved position after the receiver is ready.
+
 ### Starting a scan
 
 Choose a single pass or continuous scan. While the scan is active, the Webserver's `<`, `<<`, `>>`, `>` buttons, preset buttons and F1-F4 shortcuts are locked so another command cannot move the tuner away from the frequency being sampled.
@@ -47,6 +49,8 @@ Select the card or its chevron to expand the available city, site, full country,
 - **PDF** opens a full report preview with summary figures, topographic transmitter map, signal bars, station table and a colour-coded view of all 206 FM channels. Frequencies below the detection threshold appear only as quiet/low-activity measurements and never as false `No PS` stations.
 
 Both report formats use the signal unit selected in FM-DX Webserver settings at export time: `dBf`, `dBµV` or `dBm`. Changing the display unit does not alter the stored scan data or the scanner threshold.
+
+The administrator starts and configures the persistent scan, but its complete band-activity measurements are shared with visitors. A visitor's PDF or CSV therefore contains the same measured 87.5–108.0 MHz survey, with hidden stations still excluded.
 
 Hidden stations are never included in either export. Selecting **Hidden stations** therefore leaves nothing eligible to export until you return to a normal result view or restore a station.
 

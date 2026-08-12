@@ -33,6 +33,7 @@ test('gives desktop filters room and groups compact report buttons without chang
     assert.match(styleSource, /\.fsm-toolbar-actions button\s*\{[^}]*width:\s*72px[^}]*height:\s*40px/);
     assert.match(styleSource, /#fsm-root\[data-access="public"\] #fsm-pdf, #fsm-root\[data-access="public"\] #fsm-export[^}]*width:\s*98px/);
     assert.match(styleSource, /@media \(max-width:\s*430px\)[\s\S]*\.fsm-toolbar-actions\s*\{\s*display:\s*contents/);
+    assert.match(styleSource, /@media \(max-width:\s*430px\)[\s\S]*#fsm-root\[data-access="public"\] #fsm-pdf[\s\S]*#fsm-root\[data-access="public"\] #fsm-export[\s\S]*width:\s*44px[\s\S]*max-width:\s*44px/);
 });
 
 test('stops the Highpoint Scanner before starting FM Scan Monitor', () => {
@@ -124,6 +125,7 @@ test('adds a complete band survey without turning quiet noise into No PS station
     assert.match(clientSource, /function addPdfBandSurveyPage\(documentPdf, rows, signalUnit = selectedSignalUnit\(\)\)/);
     assert.match(clientSource, /const bandHeader = \['Frequency MHz', 'Activity', `Average signal \$\{reportSignalLabel\}`/);
     assert.match(clientSource, /\['FM band activity survey'\]/);
+    assert.match(serverSource, /const \{ settings, \.\.\.publicSnapshot \} = enrichedSnapshot;[\s\S]*return \{[\s\S]*\.\.\.publicSnapshot,[\s\S]*results: visibleResults/);
     const bandReportStart = clientSource.indexOf('function buildBandSurveyHtml(rows,');
     const legacyReportStart = clientSource.indexOf('function buildLegacyPrintableReport', bandReportStart);
     assert.ok(bandReportStart >= 0 && legacyReportStart > bandReportStart);

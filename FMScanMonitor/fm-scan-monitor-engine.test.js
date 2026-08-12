@@ -267,6 +267,44 @@ test('waits for a slower tuner to confirm the requested frequency before measuri
     assert.equal(scanner.results.get('106.000|-').signal, 55);
 });
 
+test('does not queue later frequencies when the tuner never confirms the requested frequency', async () => {
+    const commands = [];
+    const scanner = new FMScanMonitorEngine({
+        sendCommand: async command => {
+            commands.push(command);
+            return true;
+        },
+        readTelemetry: async () => ({
+            freq: 90.0,
+            sig: 18,
+            pi: '',
+            ps: '',
+            rds: false,
+            st: false
+        }),
+        publish: () => {},
+        tunerFrequencyConfirmTimeout: 30,
+        tunerFrequencyConfirmInterval: 5,
+        tunerFrequencyConfirmAttempts: 2
+    });
+
+    scanner.start(true, {
+        startFrequency: 87.5,
+        endFrequency: 87.6,
+        step: 0.1,
+        tuningDelay: 100,
+        signalThreshold: 20,
+        rdsTimeout: 0
+    });
+    await scanner.runPromise;
+
+    assert.deepEqual(commands, ['T87500', 'T87500']);
+    assert.equal(commands.includes('T87600'), false);
+    assert.equal(scanner.scanning, false);
+    assert.equal(scanner.resumeAvailable, true);
+    assert.match(scanner.status, /Tuner did not confirm 87\.500 MHz after 2 attempts/);
+});
+
 test('keeps sub-threshold band measurements separate from station results', async () => {
     const signals = [8, 12];
     let telemetryReads = 0;

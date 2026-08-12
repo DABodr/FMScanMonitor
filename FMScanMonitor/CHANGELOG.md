@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.27
+
+- Wait up to five seconds for the tuner to confirm each requested frequency instead of advancing while the receiver is still behind.
+- Retry the same frequency once when confirmation is delayed, without queuing the following FM channels.
+- Stop safely with a clear tuner-confirmation error after two failed attempts, preserving the resume position and preventing a runaway serial-command backlog.
+
+## 0.9.26
+
+- Keep the complete 206-channel FM band activity survey available to public visitors in their PDF and CSV exports; only starting and configuring the persistent scan remains administrator-only.
+- Fix the public mobile toolbar so the PDF and CSV buttons remain separate 44 px controls instead of inheriting their wider desktop size and overlapping.
+- Add regression checks for public survey sharing and the mobile-width override.
+
 ## 0.9.25
 
 - Generate desktop, iPhone and iPad PDF reports in the signal unit selected in FM-DX Webserver settings.
