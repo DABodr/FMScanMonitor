@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.29
+
+- Keep continuous scans alive when the Webserver telemetry API is temporarily unavailable after its normal retry attempts.
+- Wait five seconds and retry the same frequency automatically instead of leaving the scanner stopped on a persistent `Scan error` status.
+- Continue to stop safely for genuine tuner-frequency confirmation failures rather than hiding hardware or receiver problems.
+
+## 0.9.28
+
+- Calculate FM band activity colours from a rolling window containing the 20 most recent passes instead of keeping a channel red after one historical threshold crossing.
+- Separate recently quiet, occasional, persistent/intermittent and confirmed persistent station activity with green, yellow, orange and red report cells.
+- Show recent average signal and recent occupancy percentage in the report grid while retaining historical average, minimum, maximum and threshold counts in CSV exports.
+
 ## 0.9.27
 
 - Wait up to five seconds for the tuner to confirm each requested frequency instead of advancing while the receiver is still behind.

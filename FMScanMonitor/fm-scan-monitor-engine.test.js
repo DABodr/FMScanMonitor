@@ -305,6 +305,58 @@ test('does not queue later frequencies when the tuner never confirms the request
     assert.match(scanner.status, /Tuner did not confirm 87\.500 MHz after 2 attempts/);
 });
 
+test('keeps a continuous scan alive and retries the same frequency after a temporary telemetry outage', async () => {
+    const commands = [];
+    const logs = [];
+    let telemetryReads = 0;
+    const scanner = new FMScanMonitorEngine({
+        sendCommand: async command => {
+            commands.push(command);
+            return true;
+        },
+        readTelemetry: async () => {
+            telemetryReads += 1;
+            if (telemetryReads === 1) {
+                const error = new Error('Telemetry API timed out after 3 attempts.');
+                error.transient = true;
+                throw error;
+            }
+            return {
+                freq: 87.5,
+                sig: 5,
+                pi: '',
+                ps: '',
+                rds: false,
+                st: false
+            };
+        },
+        publish: () => {},
+        log: (level, error) => logs.push({ level, message: error.message }),
+        transientScanRetryDelay: 20
+    });
+
+    scanner.start(true, {
+        startFrequency: 87.5,
+        endFrequency: 87.6,
+        step: 0.1,
+        tuningDelay: 0,
+        signalThreshold: 20,
+        rdsTimeout: 0
+    });
+
+    await waitFor(() => commands.length >= 2);
+    assert.deepEqual(commands.slice(0, 2), ['T87500', 'T87500']);
+    assert.equal(scanner.scanning, true);
+    assert.deepEqual(logs, [{
+        level: 'warn',
+        message: 'Telemetry API timed out after 3 attempts.'
+    }]);
+
+    scanner.stop();
+    await scanner.runPromise;
+    assert.equal(scanner.status, 'Idle');
+});
+
 test('keeps sub-threshold band measurements separate from station results', async () => {
     const signals = [8, 12];
     let telemetryReads = 0;
@@ -338,11 +390,40 @@ test('keeps sub-threshold band measurements separate from station results', asyn
         maximumSignal: 12,
         samples: 2,
         aboveThresholdSamples: 0,
+        recentAverageSignal: 10,
+        recentSamples: 2,
+        recentAboveThresholdSamples: 0,
+        recentOccupancyRatio: 0,
+        recentWindowSize: 20,
         lastMeasured: scanner.snapshot().bandSurvey[0].lastMeasured
     }]);
 
     scanner.clear();
     assert.equal(scanner.snapshot().bandSurvey.length, 0);
+});
+
+test('expires old activity from the rolling band-survey occupancy window', () => {
+    const scanner = new FMScanMonitorEngine({
+        sendCommand: async () => true,
+        readTelemetry: async () => ({}),
+        publish: () => {},
+        bandSurveyRecentWindow: 3
+    });
+
+    scanner.recordBandSample({ frequency: 101.2, signal: 30 }, 20);
+    scanner.recordBandSample({ frequency: 101.2, signal: 5 }, 20);
+    scanner.recordBandSample({ frequency: 101.2, signal: 6 }, 20);
+    scanner.recordBandSample({ frequency: 101.2, signal: 7 }, 20);
+
+    const measurement = scanner.snapshot().bandSurvey[0];
+    assert.equal(measurement.samples, 4);
+    assert.equal(measurement.aboveThresholdSamples, 1);
+    assert.equal(measurement.averageSignal, 12);
+    assert.equal(measurement.recentSamples, 3);
+    assert.equal(measurement.recentAboveThresholdSamples, 0);
+    assert.equal(measurement.recentAverageSignal, 6);
+    assert.equal(measurement.recentOccupancyRatio, 0);
+    assert.equal(measurement.recentWindowSize, 3);
 });
 
 test('pauses without ending a continuous scan and retries the interrupted frequency on resume', async () => {

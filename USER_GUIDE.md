@@ -24,7 +24,7 @@ Choose a single pass or continuous scan. While the scan is active, the Webserver
 
 After pressing **Stop**, the same control becomes **Resume scan**. It continues the previous single or continuous run from the frequency currently tuned in the Webserver. Leave the tuner where the scan stopped to repeat that frequency safely, or manually tune another in-band frequency before pressing **Resume scan** to continue from there. **Single scan** and **Continuous** always start a fresh run from the beginning of the configured tuner band.
 
-The scan engine runs on the Webserver. Refreshing the page, signing in or out and disconnecting a display do not stop it. Restarting FM-DX Webserver clears the in-memory scan and result list.
+The scan engine runs on the Webserver. Refreshing the page, signing in or out and disconnecting a display do not stop it. During a continuous scan, a temporary telemetry outage triggers a five-second wait followed by an automatic retry of the same frequency; genuine tuner-confirmation failures still stop safely with an explicit error. Restarting FM-DX Webserver clears the in-memory scan and result list.
 
 ### Result list
 
@@ -45,8 +45,8 @@ Select the card or its chevron to expand the available city, site, full country,
 
 ### Exports
 
-- **CSV** downloads the currently filtered and sorted station results, followed by a complete 87.5–108.0 MHz activity survey with average, minimum and maximum received levels.
-- **PDF** opens a full report preview with summary figures, topographic transmitter map, signal bars, station table and a colour-coded view of all 206 FM channels. Frequencies below the detection threshold appear only as quiet/low-activity measurements and never as false `No PS` stations.
+- **CSV** downloads the currently filtered and sorted station results, followed by a complete 87.5–108.0 MHz activity survey with recent occupancy plus historical average, minimum and maximum received levels.
+- **PDF** opens a full report preview with summary figures, topographic transmitter map, signal bars, station table and a colour-coded view of all 206 FM channels. Its colours use the 20 most recent passes: green means recently quiet, yellow means occasional activity, orange means a persistent signal or intermittent identified station, and red means a confirmed station that remains persistently occupied. Frequencies below the detection threshold never become false `No PS` stations.
 
 Both report formats use the signal unit selected in FM-DX Webserver settings at export time: `dBf`, `dBµV` or `dBm`. Changing the display unit does not alter the stored scan data or the scanner threshold.
 

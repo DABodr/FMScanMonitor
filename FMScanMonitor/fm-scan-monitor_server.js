@@ -366,7 +366,10 @@ async function readTelemetry() {
         );
     } catch (error) {
         const detail = String(error?.message || 'Telemetry API request failed').replace(/\.$/, '');
-        throw new Error(`${detail} after ${TELEMETRY_RETRY_ATTEMPTS} attempts.`);
+        const telemetryError = new Error(`${detail} after ${TELEMETRY_RETRY_ATTEMPTS} attempts.`);
+        telemetryError.code = 'FM_SCAN_TELEMETRY_UNAVAILABLE';
+        telemetryError.transient = true;
+        throw telemetryError;
     }
 }
 
@@ -376,6 +379,7 @@ const engine = new FMScanMonitorEngine({
     publish,
     log(level, error) {
         if (level === 'error') logError(`[FM Scan Monitor] ${error.message || error}`);
+        else if (level === 'warn') logWarn(`[FM Scan Monitor] Temporary telemetry issue: ${error.message || error}`);
     }
 });
 

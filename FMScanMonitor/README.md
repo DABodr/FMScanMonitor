@@ -2,10 +2,11 @@
 
 **FM Scan Monitor by Aurel** is a responsive live band scanner and reception monitor for FM-DX Webserver, designed for both desktop and mobile browsers. It is a standalone plugin and does not modify the Webserver core or the existing Scanner plugin.
 
-## Version 0.9.27
+## Version 0.9.29
 
 - Single-pass and continuous scanning.
 - Confirmed-frequency pacing prevents the scanner from outrunning a slow or temporarily overloaded tuner; the same frequency is retried once before the scan stops safely.
+- Self-healing continuous scans wait five seconds and retry the same frequency after a temporary telemetry outage instead of remaining stopped on `Scan error`.
 - A stopped scan exposes **Resume scan**, which continues the previous single or continuous run from the frequency currently tuned in the Webserver; the regular start buttons still begin at the start of the band.
 - Native `Scan Monitor` shortcut beside the Webserver's other plugin icons; it opens and reveals the frequency list or administrator panel.
 - Compact live scanner status and tuner-handover button inside the Webserver's existing `Frequency` card, without replacing the frequency arrows or adding a new receiver row.
@@ -55,6 +56,7 @@
 - Hidden-frequency list with individual Restore actions and a separate Restore all control.
 - CSV export; hidden stations are excluded from both CSV and PDF reports.
 - Complete 87.5–108.0 MHz band-activity survey in PDF and CSV reports, including every 0.1 MHz channel, measured coverage and the quietest frequencies without creating false `No PS` stations from noise.
+- Rolling 20-pass occupancy analysis keeps old transient peaks from leaving channels red indefinitely; green, yellow, orange and red distinguish recent quiet, occasional activity, persistent/intermittent signals and confirmed persistent stations.
 - The same band-activity survey is available in visitor PDF and CSV exports; scan controls and configuration remain administrator-only.
 - Automatic PDF and CSV conversion to the signal unit selected in the Webserver (`dBf`, `dBµV` or `dBm`).
 - Full-page PDF preview in the browser's native viewer for the currently displayed result set, without opening the print dialog or forcing a download.
@@ -77,7 +79,7 @@ The report is generated locally and displayed directly in the browser's native P
 
 ## Installation
 
-Copy `FMScanMonitorPlugin.js` and the complete `FMScanMonitor` directory into the Webserver `plugins` directory. Restart FM-DX Webserver, open Administration > Plugins, enable **FM Scan Monitor by Aurel [v0.9.27]**, save, restart once more when enabling it for the first time, and reload the receiver page while logged in as administrator.
+Copy `FMScanMonitorPlugin.js` and the complete `FMScanMonitor` directory into the Webserver `plugins` directory. Restart FM-DX Webserver, open Administration > Plugins, enable **FM Scan Monitor by Aurel [v0.9.29]**, save, restart once more when enabling it for the first time, and reload the receiver page while logged in as administrator.
 
 Upgrading from an earlier `FMScanMobile` release automatically copies the existing browser settings, hidden-frequency rules, distance filter and temporary public-control state to the new `fmScanMonitor` storage keys. Version 0.9.17 then migrates the administrator's existing hidden rules into shared server storage so visitors receive the same cleaned list. The legacy values are retained as a safe fallback.
 

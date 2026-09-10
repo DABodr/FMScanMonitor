@@ -122,8 +122,15 @@ test('adds a complete band survey without turning quiet noise into No PS station
     assert.match(clientSource, /bandSurvey:\s*new Map\(\)/);
     assert.match(clientSource, /Array\.isArray\(snapshot\.bandSurvey\)/);
     assert.match(clientSource, /function fullBandSurveyRows\(\)[\s\S]*Quiet \/ low activity/);
+    assert.match(clientSource, /const BAND_SURVEY_RECENT_WINDOW = 20/);
+    assert.match(clientSource, /recentOccupancyRatio/);
+    assert.match(clientSource, /occupancyRatio >= 0\.5/);
+    assert.match(clientSource, /band-active/);
+    assert.match(clientSource, /Confirmed persistent station/);
     assert.match(clientSource, /function addPdfBandSurveyPage\(documentPdf, rows, signalUnit = selectedSignalUnit\(\)\)/);
-    assert.match(clientSource, /const bandHeader = \['Frequency MHz', 'Activity', `Average signal \$\{reportSignalLabel\}`/);
+    assert.match(clientSource, /const bandHeader = \['Frequency MHz', 'Activity', `Recent average signal \$\{reportSignalLabel\}`/);
+    assert.match(clientSource, /'Recent occupancy %'/);
+    assert.match(clientSource, /`Historical average signal \$\{reportSignalLabel\}`/);
     assert.match(clientSource, /\['FM band activity survey'\]/);
     assert.match(serverSource, /const \{ settings, \.\.\.publicSnapshot \} = enrichedSnapshot;[\s\S]*return \{[\s\S]*\.\.\.publicSnapshot,[\s\S]*results: visibleResults/);
     const bandReportStart = clientSource.indexOf('function buildBandSurveyHtml(rows,');
@@ -140,7 +147,8 @@ test('exports PDF and CSV signal levels in the Webserver-selected unit', () => {
     assert.match(clientSource, /addPdfBandSurveyPage\(documentPdf, bandSurveyRows, reportSignalUnit\)/);
     assert.match(clientSource, /addPdfSignalPages\(documentPdf, rows, reportSignalUnit\)/);
     assert.match(clientSource, /`Signal \$\{reportSignalLabel\}`/);
-    assert.match(clientSource, /`Average signal \$\{reportSignalLabel\}`/);
+    assert.match(clientSource, /`Recent average signal \$\{reportSignalLabel\}`/);
+    assert.match(clientSource, /`Historical average signal \$\{reportSignalLabel\}`/);
 });
 
 test('fills failed topographic tiles from lower zoom parent tiles', () => {

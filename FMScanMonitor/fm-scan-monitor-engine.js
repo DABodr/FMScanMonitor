@@ -17,6 +17,8 @@ const RDS_SAMPLE_INTERVAL = 300;
 const TUNER_FREQUENCY_CONFIRM_TIMEOUT = 5000;
 const TUNER_FREQUENCY_CONFIRM_INTERVAL = 100;
 const TUNER_FREQUENCY_CONFIRM_ATTEMPTS = 2;
+const TRANSIENT_SCAN_RETRY_DELAY = 5000;
+const BAND_SURVEY_RECENT_WINDOW = 20;
 const RDS_MINIMUM_VOTES = 3;
 const RDS_MAX_ACCEPTED_PS_ERROR = 4;
 const ADJACENT_CHANNEL_GAP_DB = 15;
@@ -346,7 +348,9 @@ class FMScanMonitorEngine {
         rdsSampleInterval = RDS_SAMPLE_INTERVAL,
         tunerFrequencyConfirmTimeout = TUNER_FREQUENCY_CONFIRM_TIMEOUT,
         tunerFrequencyConfirmInterval = TUNER_FREQUENCY_CONFIRM_INTERVAL,
-        tunerFrequencyConfirmAttempts = TUNER_FREQUENCY_CONFIRM_ATTEMPTS
+        tunerFrequencyConfirmAttempts = TUNER_FREQUENCY_CONFIRM_ATTEMPTS,
+        transientScanRetryDelay = TRANSIENT_SCAN_RETRY_DELAY,
+        bandSurveyRecentWindow = BAND_SURVEY_RECENT_WINDOW
     }) {
         if (typeof sendCommand !== 'function' || typeof readTelemetry !== 'function') {
             throw new TypeError('sendCommand and readTelemetry are required.');
@@ -359,6 +363,8 @@ class FMScanMonitorEngine {
         this.tunerFrequencyConfirmTimeout = boundedNumber(tunerFrequencyConfirmTimeout, 20, 30000, TUNER_FREQUENCY_CONFIRM_TIMEOUT);
         this.tunerFrequencyConfirmInterval = boundedNumber(tunerFrequencyConfirmInterval, 5, 2000, TUNER_FREQUENCY_CONFIRM_INTERVAL);
         this.tunerFrequencyConfirmAttempts = Math.trunc(boundedNumber(tunerFrequencyConfirmAttempts, 1, 5, TUNER_FREQUENCY_CONFIRM_ATTEMPTS));
+        this.transientScanRetryDelay = boundedNumber(transientScanRetryDelay, 20, 60000, TRANSIENT_SCAN_RETRY_DELAY);
+        this.bandSurveyRecentWindow = Math.trunc(boundedNumber(bandSurveyRecentWindow, 3, 100, BAND_SURVEY_RECENT_WINDOW));
         this.results = new Map();
         this.bandSurvey = new Map();
         this.settings = { ...DEFAULTS };
@@ -397,16 +403,34 @@ class FMScanMonitorEngine {
             startedAt: this.startedAt,
             settings: { ...this.settings },
             results: [...this.results.values()].map(item => ({ ...item })),
-            bandSurvey: [...this.bandSurvey.values()].map(item => ({
-                frequency: item.frequency,
-                currentSignal: item.currentSignal,
-                averageSignal: item.averageSignal,
-                minimumSignal: item.minimumSignal,
-                maximumSignal: item.maximumSignal,
-                samples: item.samples,
-                aboveThresholdSamples: item.aboveThresholdSamples,
-                lastMeasured: item.lastMeasured
-            }))
+            bandSurvey: [...this.bandSurvey.values()].map(item => {
+                const recentSignals = Array.isArray(item.recentSignals) && item.recentSignals.length
+                    ? item.recentSignals
+                    : [item.currentSignal].filter(Number.isFinite);
+                const recentSamples = recentSignals.length;
+                const recentAverageSignal = recentSamples
+                    ? recentSignals.reduce((sum, signal) => sum + signal, 0) / recentSamples
+                    : item.averageSignal;
+                const threshold = Number(this.settings.signalThreshold);
+                const recentAboveThresholdSamples = Number.isFinite(threshold)
+                    ? recentSignals.filter(signal => signal >= threshold).length
+                    : 0;
+                return {
+                    frequency: item.frequency,
+                    currentSignal: item.currentSignal,
+                    averageSignal: item.averageSignal,
+                    minimumSignal: item.minimumSignal,
+                    maximumSignal: item.maximumSignal,
+                    samples: item.samples,
+                    aboveThresholdSamples: item.aboveThresholdSamples,
+                    recentAverageSignal,
+                    recentSamples,
+                    recentAboveThresholdSamples,
+                    recentOccupancyRatio: recentSamples ? recentAboveThresholdSamples / recentSamples : 0,
+                    recentWindowSize: this.bandSurveyRecentWindow,
+                    lastMeasured: item.lastMeasured
+                };
+            })
         };
     }
 
@@ -547,6 +571,8 @@ class FMScanMonitorEngine {
         const signalSum = (existing?.signalSum || 0) + signal;
         const threshold = Number(signalThreshold);
         const aboveThreshold = Number.isFinite(threshold) && signal >= threshold;
+        const recentSignals = [...(Array.isArray(existing?.recentSignals) ? existing.recentSignals : []), signal]
+            .slice(-this.bandSurveyRecentWindow);
         this.bandSurvey.set(key, {
             frequency,
             currentSignal: signal,
@@ -556,6 +582,7 @@ class FMScanMonitorEngine {
             samples,
             signalSum,
             aboveThresholdSamples: (existing?.aboveThresholdSamples || 0) + (aboveThreshold ? 1 : 0),
+            recentSignals,
             lastMeasured: new Date().toISOString()
         });
         return true;
@@ -650,7 +677,20 @@ class FMScanMonitorEngine {
             if (!await this.waitWhilePaused()) break;
             const frequency = Number((cfg.startFrequency + (index * cfg.step)).toFixed(3));
             this.scanCursor = frequency;
-            const outcome = await this.scanFrequency(frequency, cfg);
+            let outcome;
+            try {
+                outcome = await this.scanFrequency(frequency, cfg);
+            } catch (error) {
+                if (!this.continuous || error?.transient !== true) throw error;
+                const retrySeconds = (this.transientScanRetryDelay / 1000).toFixed(1);
+                this.status = `Telemetry temporarily unavailable - retrying in ${retrySeconds} s`;
+                this.log('warn', error);
+                this.publish();
+                const retryWait = await this.sleepInterruptible(this.transientScanRetryDelay);
+                if (retryWait === 'stopped') break;
+                // A pause or a completed delay both retry the same frequency.
+                continue;
+            }
             if (outcome === 'stopped') break;
             if (outcome === 'paused') continue;
             index += 1;
