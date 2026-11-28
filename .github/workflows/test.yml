@@ -19,5 +19,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Run scan engine, server and asset publisher tests
-        run: node --test FMScanMonitor/fm-scan-monitor-engine.test.js FMScanMonitor/fm-scan-monitor-server.test.js FMScanMonitor/fm-scan-monitor-assets.test.js
+      - name: Run scan engine, server, client and asset publisher tests
+        run: node --test FMScanMonitor/fm-scan-monitor-engine.test.js FMScanMonitor/fm-scan-monitor-server.test.js FMScanMonitor/fm-scan-monitor-client.test.js FMScanMonitor/fm-scan-monitor-assets.test.js

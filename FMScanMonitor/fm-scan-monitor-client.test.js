@@ -172,3 +172,27 @@ test('filters shared hidden stations from public server snapshots', () => {
     assert.match(serverSource, /if \(!client\?\.isAdmin\) throw new Error\('Administrator access is required for scanner controls\.'\)[\s\S]*case 'set-hidden'/);
     assert.match(serverSource, /'plugins_configs', 'fm-scan-monitor-hidden\.json'/);
 });
+
+test('ignores relayed FMScanMonitor messages that lack this connection token', () => {
+    const match = clientSource.match(/function createChannelGuard\(\) \{[\s\S]*?\n {4}\}\n/);
+    assert.ok(match, 'createChannelGuard must exist');
+    const createChannelGuard = new Function('HELLO_TYPE', `${match[0]}; return createChannelGuard;`)('FMScanMonitor/hello');
+    const token = 'a'.repeat(32);
+    const guard = createChannelGuard();
+    const state = { type: 'FMScanMonitor/state', value: {}, token };
+
+    assert.equal(guard.accept(state), false, 'nothing is trusted before the hello');
+    assert.equal(guard.accept({ type: 'FMScanMonitor/hello', value: {}, token }), false);
+    assert.equal(guard.accept(state), true);
+    assert.equal(guard.accept({ type: 'FMScanMonitor/state', value: {} }), false, 'forged state without token');
+    assert.equal(guard.accept({ ...state, token: 'b'.repeat(32) }), false, 'forged state with another token');
+    assert.equal(guard.accept({ type: 'FMScanMonitor/hello', token: 'b'.repeat(32) }), false);
+    assert.equal(guard.accept({ ...state, token: 'b'.repeat(32) }), false, 'a later forged hello cannot replace the token');
+    assert.equal(guard.accept(state), true);
+    assert.equal(guard.accept(null), false);
+
+    const guarded = clientSource.indexOf('if (!channelGuard.accept(message)) return;');
+    assert.ok(guarded > 0 && guarded < clientSource.indexOf('if (message.type === STATE_TYPE)'));
+    assert.match(clientSource, /function connectBackend\(\)[\s\S]*const channelGuard = createChannelGuard\(\);/);
+    assert.match(serverSource, /ws\.send\(JSON\.stringify\(\{ type, value, token \}\)\)/);
+});

@@ -130,3 +130,16 @@ test('enforces tuning limits for everyone and a rate limit on public tune reques
     await command(admin, { action: 'tune', frequency: 104.0 });
     assert.deepEqual(sentCommands, ['T101000', 'T103000', 'T104000']);
 });
+
+test('signs every message with a per-connection token announced first by a hello', async () => {
+    const first = connect();
+    const second = connect({ isAdmin: true });
+    await command(first, { action: 'get-state' });
+    for (const ws of [first, second]) {
+        assert.equal(ws.messages[0].type, 'FMScanMonitor/hello');
+        assert.match(ws.messages[0].token, /^[0-9a-f]{32}$/);
+        assert.ok(ws.messages.length > 1);
+        assert.ok(ws.messages.every(message => message.token === ws.messages[0].token));
+    }
+    assert.notEqual(first.messages[0].token, second.messages[0].token);
+});

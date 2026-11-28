@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('crypto');
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
@@ -34,6 +35,7 @@ try {
 }
 
 const COMMAND_TYPE = 'FMScanMonitor/command';
+const HELLO_TYPE = 'FMScanMonitor/hello';
 const STATE_TYPE = 'FMScanMonitor/state';
 const ERROR_TYPE = 'FMScanMonitor/error';
 const PUBLIC_CONTROL_EXPIRED_TYPE = 'FMScanMonitor/public-control-expired';
@@ -122,10 +124,16 @@ function settingsForTuner(settings = {}) {
     };
 }
 
+// FM-DX Webserver relays every message a browser sends on /data_plugins to
+// all connected browsers, so anyone can forge FMScanMonitor messages. Each
+// connection gets a secret token, sent only on that socket (direct sends are
+// never relayed); browsers ignore FMScanMonitor messages without it.
 function send(ws, type, value) {
     if (!ws || ws.readyState !== 1) return;
+    const token = clients.get(ws)?.channelToken;
+    if (!token) return;
     try {
-        ws.send(JSON.stringify({ type, value }));
+        ws.send(JSON.stringify({ type, value, token }));
     } catch (error) {
         logWarn(`[FM Scan Monitor] Client update failed: ${error.message}`);
     }
@@ -506,9 +514,13 @@ if (!pluginsWss) {
     pluginsWss.on('connection', (ws, request) => {
         const client = {
             isAdmin: request?.session?.isAdminAuthenticated === true,
-            isTuneAuthenticated: request?.session?.isTuneAuthenticated === true
+            isTuneAuthenticated: request?.session?.isTuneAuthenticated === true,
+            channelToken: crypto.randomBytes(16).toString('hex')
         };
         clients.set(ws, client);
+        // Sent synchronously on connection, so it reaches the browser before
+        // any relayed message can.
+        send(ws, HELLO_TYPE, { protocol: 2 });
         sendSnapshot(ws, client);
         ws.on('message', raw => {
             let message;

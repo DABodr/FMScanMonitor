@@ -17,6 +17,7 @@
     const STATE_TYPE = 'FMScanMonitor/state';
     const ERROR_TYPE = 'FMScanMonitor/error';
     const PUBLIC_CONTROL_EXPIRED_TYPE = 'FMScanMonitor/public-control-expired';
+    const HELLO_TYPE = 'FMScanMonitor/hello';
     const ADMIN_PAUSE_REASON = 'Administrator tuner control';
 
     migrateStorageKey(localStorage, SETTINGS_KEY, LEGACY_SETTINGS_KEY);
@@ -578,6 +579,25 @@
         document.getElementById(`${PLUGIN_ID}-settings-save`).addEventListener('click', saveSettings);
     }
 
+    // FM-DX Webserver relays every browser message on /data_plugins to all
+    // browsers, so only messages carrying the secret token from this
+    // connection's first hello come from the FM Scan Monitor server.
+    function createChannelGuard() {
+        let channelToken = null;
+        return {
+            accept(message) {
+                if (!message || typeof message !== 'object') return false;
+                if (message.type === HELLO_TYPE) {
+                    if (channelToken === null && typeof message.token === 'string' && /^[0-9a-f]{32}$/.test(message.token)) {
+                        channelToken = message.token;
+                    }
+                    return false;
+                }
+                return channelToken !== null && message.token === channelToken;
+            }
+        };
+    }
+
     function connectBackend() {
         if (reconnectTimer) clearTimeout(reconnectTimer);
         publicControlRestoreAttempted = false;
@@ -588,6 +608,7 @@
         state.backendReady = false;
         updateStatus();
         let stateTimeout = null;
+        const channelGuard = createChannelGuard();
 
         socket.addEventListener('open', () => {
             socket.send(JSON.stringify({ type: COMMAND_TYPE, value: { action: 'get-state' } }));
@@ -597,15 +618,16 @@
             let message;
             try { message = JSON.parse(event.data); }
             catch (_) { return; }
-            if (message?.type === STATE_TYPE) {
+            if (!channelGuard.accept(message)) return;
+            if (message.type === STATE_TYPE) {
                 if (stateTimeout) clearTimeout(stateTimeout);
                 state.backendReady = true;
                 applyBackendState(message.value);
-            } else if (message?.type === PUBLIC_CONTROL_EXPIRED_TYPE) {
+            } else if (message.type === PUBLIC_CONTROL_EXPIRED_TYPE) {
                 setPublicControlRequested(false);
                 publicControlRestoreAttempted = true;
                 notify(String(message.value || 'Public tuner control time limit reached. The scan has resumed.'));
-            } else if (message?.type === ERROR_TYPE) {
+            } else if (message.type === ERROR_TYPE) {
                 state.resumePending = false;
                 updateStatus();
                 notify(String(message.value || 'Persistent scanner command failed.'));

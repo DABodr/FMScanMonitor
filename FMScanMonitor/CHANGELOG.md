@@ -5,7 +5,8 @@
 - Scan the full 87.5–108.0 MHz band when the Webserver tuning limit is disabled instead of applying its default 100–108 MHz limits, and use the configured limits only when `tuningLimit` is enabled.
 - Prevent visitors from taking public tuner control during an administrator pause, and never let a public release, disconnection or time-out resume a scan the administrator paused.
 - Enforce the Webserver tuning limits on every tune request sent through the plugin, administrators included as in FM-DX Webserver itself, and limit visitors to one tune request per second.
-- Add server-level regression tests with stubbed FM-DX Webserver APIs.
+- Ignore forged scanner messages relayed by the Webserver's shared `/data_plugins` channel: each connection now receives a private token in a first `FMScanMonitor/hello` message, and browsers only accept FM Scan Monitor messages carrying it.
+- Add server-level regression tests with stubbed FM-DX Webserver APIs, and run the client checks in CI.
 
 ## 0.9.29
 
