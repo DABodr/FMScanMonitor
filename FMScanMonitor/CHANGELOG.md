@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.30
 
 - Scan the full 87.5–108.0 MHz band when the Webserver tuning limit is disabled instead of applying its default 100–108 MHz limits, and use the configured limits only when `tuningLimit` is enabled.
 - Prevent visitors from taking public tuner control during an administrator pause, and never let a public release, disconnection or time-out resume a scan the administrator paused.

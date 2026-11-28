@@ -2,7 +2,7 @@
 
 **FM Scan Monitor by Aurel** is a standalone desktop and mobile FM band scanner, reception logger and reporting plugin for [FM-DX Webserver](https://github.com/NoobishSVK/fm-dx-webserver).
 
-[![Version](https://img.shields.io/badge/version-0.9.29-2ea44f)](https://github.com/DABodr/FMScanMonitor/releases)
+[![Version](https://img.shields.io/badge/version-0.9.30-2ea44f)](https://github.com/DABodr/FMScanMonitor/releases)
 [![Tests](https://github.com/DABodr/FMScanMonitor/actions/workflows/test.yml/badge.svg)](https://github.com/DABodr/FMScanMonitor/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
@@ -17,7 +17,7 @@
   </tr>
 </table>
 
-*FM Scan Monitor 0.9.29 — persistent FM scanning, reception monitoring and shared results for desktop and mobile browsers.*
+*FM Scan Monitor 0.9.30 — persistent FM scanning, reception monitoring and shared results for desktop and mobile browsers.*
 
 It runs beside the Webserver's existing features and uses its public plugin interfaces. It does **not** modify the FM-DX Webserver core and does not require the Highpoint2000 Scanner plugin at runtime.
 
@@ -39,9 +39,11 @@ It runs beside the Webserver's existing features and uses its public plugin inte
 - Password-free public tuner handover: a visitor can pause a continuous scan, use the tuner for a limited time, then release it. Disconnect and timeout recovery resume the scan automatically.
 - Compact live status and `Pause & tune` / `Release tuner` action inside the Webserver's existing Frequency card, with no replacement of the normal tuning arrows.
 - Mutual exclusion with Highpoint Scanner: FM Scan Monitor stops it before starting, pauses when Highpoint takes control and resumes after Highpoint releases the tuner.
+- Respects the Webserver tuning limit: full 87.5–108.0 MHz band when it is disabled, configured limits for scanning and tuning when it is enabled.
+- Per-connection signed scanner messages: forged messages relayed through the Webserver's shared plugin channel are ignored.
 - Windows, Linux and Raspberry Pi OS support.
 
-Current release: **0.9.29**. See the [changelog](FMScanMonitor/CHANGELOG.md) for the complete history.
+Current release: **0.9.30**. See the [changelog](FMScanMonitor/CHANGELOG.md) for the complete history.
 
 ## Install
 
@@ -62,7 +64,7 @@ plugins/
 2. Copy `FMScanMonitorPlugin.js` and the complete `FMScanMonitor` directory into the FM-DX Webserver `plugins` directory.
 3. Restart FM-DX Webserver.
 4. Sign in as administrator and open **Administration > Plugins**.
-5. Enable **FM Scan Monitor by Aurel [v0.9.29]**, save, and restart the Webserver once more.
+5. Enable **FM Scan Monitor by Aurel [v0.9.30]**, save, and restart the Webserver once more.
 6. Reload the receiver page. Use a hard refresh if an older version was previously installed.
 
 For Updater installation, upgrades, platform notes and exact paths, read the [installation guide](INSTALLATION.md).
