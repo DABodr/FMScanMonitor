@@ -167,6 +167,51 @@ function highpointScannerState(message) {
     return null;
 }
 
+const PUBLIC_CONTROL_PAUSE_REASON = 'Tuner in use';
+const ADMIN_PAUSE_REASON = 'Administrator tuner control';
+const PUBLIC_TUNE_MIN_INTERVAL_MS = 1000;
+
+// FM-DX Webserver only enforces tuningLowerLimit/tuningUpperLimit when
+// webserver.tuningLimit is truthy (the same test as its /text tune handler);
+// its default limits (100-108 MHz) must not shrink the scan band otherwise.
+function tunerBandFromConfig(config) {
+    const webserver = config?.webserver || {};
+    const fallback = {
+        startFrequency: DEFAULTS.startFrequency,
+        endFrequency: DEFAULTS.endFrequency,
+        limited: false
+    };
+    if (!webserver.tuningLimit) return fallback;
+    const lower = String(webserver.tuningLowerLimit ?? '').trim();
+    const upper = String(webserver.tuningUpperLimit ?? '').trim();
+    const startFrequency = lower === '' ? NaN : Number(lower);
+    const endFrequency = upper === '' ? NaN : Number(upper);
+    if (!Number.isFinite(startFrequency) || !Number.isFinite(endFrequency)) return fallback;
+    if (startFrequency >= endFrequency) throw new Error('The Webserver tuner frequency range is invalid.');
+    return { startFrequency, endFrequency, limited: true };
+}
+
+function frequencyAllowedByTunerBand(frequency, band) {
+    const value = Number(frequency);
+    if (!Number.isFinite(value)) return false;
+    if (!band?.limited) return true;
+    return value >= band.startFrequency - 0.0005 && value <= band.endFrequency + 0.0005;
+}
+
+// A visitor may neither take over nor end a pause the administrator placed.
+function publicControlAllowedDuringPause({ paused = false, pauseReason = '' } = {}) {
+    return !(paused && pauseReason === ADMIN_PAUSE_REASON);
+}
+
+function publicControlMayResume({ paused = false, pauseReason = '' } = {}) {
+    return Boolean(paused) && pauseReason !== ADMIN_PAUSE_REASON;
+}
+
+function publicTuneRateLimited(lastTuneAt, now = Date.now(), minimumIntervalMs = PUBLIC_TUNE_MIN_INTERVAL_MS) {
+    const previous = Number(lastTuneAt);
+    return Number.isFinite(previous) && now - previous < minimumIntervalMs;
+}
+
 function shouldResumeAfterHighpoint({
     scanning = false,
     paused = false,
@@ -175,7 +220,7 @@ function shouldResumeAfterHighpoint({
 } = {}) {
     if (!scanning) return false;
     if (!paused) return true;
-    return Math.max(0, Number(publicControlUsers) || 0) > 0 || pauseReason === 'Tuner in use';
+    return Math.max(0, Number(publicControlUsers) || 0) > 0 || pauseReason === PUBLIC_CONTROL_PAUSE_REASON;
 }
 
 function destinationPoint(latitude, longitude, distanceKm, azimuthDeg) {
@@ -858,12 +903,20 @@ class FMScanMonitorEngine {
 
 module.exports = {
     ADJACENT_CHANNEL_GAP_DB,
+    ADMIN_PAUSE_REASON,
     DEFAULTS,
     FMScanMonitorEngine,
     MAX_HIDDEN_RULES,
+    PUBLIC_CONTROL_PAUSE_REASON,
+    PUBLIC_TUNE_MIN_INTERVAL_MS,
     RDS_MINIMUM_VOTES,
     consolidateTelemetrySamples,
     destinationPoint,
+    frequencyAllowedByTunerBand,
+    publicControlAllowedDuringPause,
+    publicControlMayResume,
+    publicTuneRateLimited,
+    tunerBandFromConfig,
     normalizeTelemetry,
     normalizeHiddenRule,
     normalizeHiddenRules,

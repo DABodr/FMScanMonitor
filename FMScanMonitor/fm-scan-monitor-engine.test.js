@@ -647,3 +647,45 @@ test('replaces an anonymous frequency result when confirmed RDS arrives later', 
     assert.equal(scanner.results.has('94.600|-'), false);
     assert.equal(scanner.results.has('94.600|F20C'), true);
 });
+
+test('ignores the Webserver tuning limits unless the tuning limit is enabled', () => {
+    const { tunerBandFromConfig } = require('./fm-scan-monitor-engine');
+    const defaultConfig = { webserver: { tuningLimit: false, tuningLowerLimit: '100', tuningUpperLimit: '108' } };
+    assert.deepEqual(tunerBandFromConfig(defaultConfig), { startFrequency: 87.5, endFrequency: 108, limited: false });
+    assert.deepEqual(tunerBandFromConfig(null), { startFrequency: 87.5, endFrequency: 108, limited: false });
+    assert.equal(tunerBandFromConfig({ webserver: { tuningLimit: 'true', tuningLowerLimit: '88', tuningUpperLimit: '108' } }).limited, true);
+    assert.deepEqual(
+        tunerBandFromConfig({ webserver: { tuningLimit: true, tuningLowerLimit: '88', tuningUpperLimit: '104.5' } }),
+        { startFrequency: 88, endFrequency: 104.5, limited: true }
+    );
+    assert.equal(tunerBandFromConfig({ webserver: { tuningLimit: true, tuningLowerLimit: '', tuningUpperLimit: '108' } }).limited, false);
+    assert.throws(() => tunerBandFromConfig({ webserver: { tuningLimit: true, tuningLowerLimit: '108', tuningUpperLimit: '100' } }));
+});
+
+test('keeps public tuning inside the enabled Webserver tuning limits', () => {
+    const { frequencyAllowedByTunerBand } = require('./fm-scan-monitor-engine');
+    const band = { startFrequency: 88, endFrequency: 104, limited: true };
+    assert.equal(frequencyAllowedByTunerBand(88, band), true);
+    assert.equal(frequencyAllowedByTunerBand(104, band), true);
+    assert.equal(frequencyAllowedByTunerBand(104.1, band), false);
+    assert.equal(frequencyAllowedByTunerBand(1500, band), false);
+    assert.equal(frequencyAllowedByTunerBand('abc', band), false);
+    assert.equal(frequencyAllowedByTunerBand(150, { limited: false }), true);
+});
+
+test('never lets public control take over or end an administrator pause', () => {
+    const { publicControlAllowedDuringPause, publicControlMayResume, ADMIN_PAUSE_REASON } = require('./fm-scan-monitor-engine');
+    assert.equal(publicControlAllowedDuringPause({ paused: true, pauseReason: ADMIN_PAUSE_REASON }), false);
+    assert.equal(publicControlAllowedDuringPause({ paused: true, pauseReason: 'Tuner in use' }), true);
+    assert.equal(publicControlAllowedDuringPause({ paused: false }), true);
+    assert.equal(publicControlMayResume({ paused: true, pauseReason: ADMIN_PAUSE_REASON }), false);
+    assert.equal(publicControlMayResume({ paused: true, pauseReason: 'Tuner in use' }), true);
+    assert.equal(publicControlMayResume({ paused: false, pauseReason: null }), false);
+});
+
+test('rate-limits repeated public tune requests', () => {
+    const { publicTuneRateLimited } = require('./fm-scan-monitor-engine');
+    assert.equal(publicTuneRateLimited(undefined, 5000), false);
+    assert.equal(publicTuneRateLimited(4500, 5000), true);
+    assert.equal(publicTuneRateLimited(4000, 5000), false);
+});

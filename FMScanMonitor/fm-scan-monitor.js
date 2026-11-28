@@ -17,6 +17,7 @@
     const STATE_TYPE = 'FMScanMonitor/state';
     const ERROR_TYPE = 'FMScanMonitor/error';
     const PUBLIC_CONTROL_EXPIRED_TYPE = 'FMScanMonitor/public-control-expired';
+    const ADMIN_PAUSE_REASON = 'Administrator tuner control';
 
     migrateStorageKey(localStorage, SETTINGS_KEY, LEGACY_SETTINGS_KEY);
     migrateStorageKey(localStorage, HIDDEN_KEY, LEGACY_HIDDEN_KEY);
@@ -767,9 +768,14 @@
         } catch (_) {}
     }
 
+    function pausedByAdministrator() {
+        return state.scanning && state.paused && state.pauseReason === ADMIN_PAUSE_REASON;
+    }
+
     function restorePublicControlIfNeeded() {
         if (isAdmin() || publicControlRestoreAttempted || !publicControlRequested()) return;
         if (!state.backendReady || !state.scanning || !state.canUsePublicTuner) return;
+        if (pausedByAdministrator()) return;
         if (state.hasPublicControl) {
             publicControlRestoreAttempted = true;
             return;
@@ -780,6 +786,10 @@
     function togglePublicControl() {
         if (!state.backendReady || !state.scanning || !state.canUsePublicTuner) return;
         const acquire = !state.hasPublicControl;
+        if (acquire && pausedByAdministrator()) {
+            notify('The administrator has paused the scan; public tuner control is unavailable.');
+            return;
+        }
         if (sendCommand(acquire ? 'acquire-public-control' : 'release-public-control')) {
             setPublicControlRequested(acquire);
             publicControlRestoreAttempted = acquire;
@@ -803,6 +813,10 @@
             text = 'Release tuner';
             title = 'Release tuner and resume the scan automatically';
             iconClass = 'fa-play';
+        } else if (pausedByAdministrator()) {
+            text = 'Admin pause';
+            title = 'The administrator has paused the scan';
+            iconClass = 'fa-lock';
         } else if (state.paused && state.publicControlUsers > 0) {
             text = 'Take control';
             title = 'Keep the scan paused while you use the tuner';
@@ -812,7 +826,8 @@
             title = 'Take control before the scan resumes';
             iconClass = 'fa-hand';
         }
-        button.disabled = !state.backendReady || !state.scanning || !state.canUsePublicTuner;
+        button.disabled = !state.backendReady || !state.scanning || !state.canUsePublicTuner
+            || (!state.hasPublicControl && pausedByAdministrator());
         button.classList.toggle('is-active', state.hasPublicControl);
         button.classList.toggle('is-paused-status', pausedStatus);
         button.setAttribute('aria-label', title);
